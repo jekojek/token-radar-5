@@ -1,0 +1,104 @@
+// Token Radar radar-5 — main.ts
+// Reads a sealed DefiLlama snapshot, scores every watchlist-style pre-token
+// protocol by expected value (comps-implied value x forward-2y token odds),
+// and writes the board, the dashboard data, the dashboard, the screenshots
+// and the dossier to MAKEFUN_OUTPUT_DIR.
+//
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>
+//
+// Node 22 or later, standard library only. No network: the dashboard reads
+// out/data.js, which this file writes from the same board. Run it twice and
+// the output is byte-identical.
+
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-board.ts';
+import { buildBoard, MODEL_VERSION, type Snapshot } from './lib/model.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+// The dossier cap is 1.5 MiB TOTAL (text + base64 screenshots). The dashboard
+// text is ~44 KB, so four screenshots share ~1.15 MB raw: keep each at or
+// under ~250 KB (JPEG quality or quantized PNG), or drop to three screenshots
+// (the kit's 300-350 KB guidance is written for three). buildDossier throws
+// when the cap is exceeded, so an oversize set fails loudly here, not at submit.
+const DOSSIER_MAX_BYTES = Math.floor(1.5 * 1024 * 1024);
+
+function parseArgs(argv: string[]): { input: string } {
+  let input = '';
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--input' && i + 1 < argv.length) input = argv[++i]!;
+  }
+  if (!input) {
+    throw new Error('usage: node main.ts --input <snapshot.json> (MAKEFUN_OUTPUT_DIR sets the output directory)');
+  }
+  return { input };
+}
+
+function main(): void {
+  const { input } = parseArgs(process.argv.slice(2));
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? 'out';
+  const snap: Snapshot = JSON.parse(readFileSync(input, 'utf8'));
+  const { data, gate } = buildBoard(snap);
+
+  const failed = gate.gate_checks.filter((c) => !c.ok);
+  if (failed.length > 0) {
+    for (const c of failed) console.error(`gate FAIL ${c.id}: ${c.detail}`);
+    throw new Error(`${failed.length} gate check(s) failed; refusing to write an invalid board`);
+  }
+
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(join(outDir, 'dashboard'), { recursive: true });
+  mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+  cpSync(join(here, 'dashboard'), join(outDir, 'dashboard'), { recursive: true });
+  if (existsSync(join(here, 'screenshots'))) {
+    cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+  }
+  const shotBytes = readdirSync(join(outDir, 'screenshots'))
+    .filter((n) => !n.startsWith('.'))
+    .reduce((sum, n) => sum + statSync(join(outDir, 'screenshots', n)).size, 0);
+  console.log(`screenshots: ${shotBytes.toLocaleString()} bytes raw (budget ~1,150,000 for four shots)`);
+  writeFileSync(join(outDir, 'board.json'), `${JSON.stringify({ rows: data.rows }, null, 2)}\n`);
+  writeFileSync(join(outDir, 'data.js'), `window.RADAR=${JSON.stringify(data)};\n`);
+  const dossier = buildDossier(outDir, {
+    text_max_bytes: 65536,
+    screenshots: { max: 4, max_bytes: 512 * 1024 },
+    dashboard: { max_files: 40, max_bytes: 1024 * 1024 },
+  });
+  if (dossier.length > DOSSIER_MAX_BYTES) {
+    throw new Error(`dossier is ${dossier.length} bytes, over the ${DOSSIER_MAX_BYTES} cap`);
+  }
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+
+  const v = data.fit.validation;
+  console.log(`model ${MODEL_VERSION} — snapshot ${data.as_of}, ${data.coverage.pre_token_total} pre-token protocols`);
+  console.log(
+    `fit log10(mcap) = ${data.fit.intercept.toFixed(3)} + ${data.fit.slope.toFixed(3)} x log10(TVL), ` +
+      `n_fit ${data.fit.n_fit}/${data.fit.n_clean}, R2 ${data.fit.r2.toFixed(2)} (all comps ${data.fit.r2_all.toFixed(2)})`,
+  );
+  console.log(
+    `validation RMSE (dex) vs naive: 5-fold ${v.fivefold.rmse_log10.toFixed(4)} vs ${v.fivefold.naive_rmse_log10.toFixed(4)} (x${v.fivefold.vs_naive.toFixed(2)})` +
+      (v.walk_forward
+        ? ` | walk-forward ${v.walk_forward.rmse_log10.toFixed(4)} vs ${v.walk_forward.naive_rmse_log10.toFixed(4)} (x${v.walk_forward.vs_naive.toFixed(2)})`
+        : ' | walk-forward n/a') +
+      ` | holdout ${v.holdout.rmse_log10.toFixed(4)} vs ${v.holdout.naive_rmse_log10.toFixed(4)} (x${v.holdout.vs_naive.toFixed(2)})` +
+      ` | LOO ${v.loo.rmse_log10.toFixed(4)} vs ${v.loo.naive_rmse_log10.toFixed(4)} (x${v.loo.vs_naive.toFixed(2)})`,
+  );
+  console.log(
+    `odds logistic P(token) ~ log(age): intercept ${data.odds.intercept.toFixed(4)}, slope ${data.odds.slope_log_age.toFixed(4)}, ` +
+      `n ${data.odds.n}; forward-2y at 30d ${data.odds.table[0]!.forward_2y} -> 8y ${data.odds.table[data.odds.table.length - 1]!.forward_2y}; undated age ${data.odds.undated_age_days}d -> ${data.odds.undated_odds}`,
+  );
+  console.log(
+    `board ${data.coverage.board} rows (${data.coverage.watchlist_in_board}/${data.coverage.watchlist} watchlist), ` +
+      `live ${data.coverage.live_anchors} anchors; verdicts ${data.coverage.verdict_farm} farm / ${data.coverage.verdict_thin} thin / ${data.coverage.verdict_skip} skip`,
+  );
+  console.log('top 5 by expected value:');
+  for (const t of data.top5) {
+    console.log(`  ${t.rank}. ${t.name} — $${t.implied_value_usd.toLocaleString()} (odds ${t.odds_2y.toFixed(3)})`);
+  }
+  console.log(`gate checks: ${gate.gate_checks.filter((c) => c.ok).length}/${gate.gate_checks.length} pass`);
+  for (const c of gate.gate_checks) console.log(`  ${c.ok ? 'PASS' : 'FAIL'} ${c.id}: ${c.detail}`);
+  console.log(`dossier ${dossier.length} bytes written to ${join(outDir, 'dossier.json')}`);
+}
+
+main();
