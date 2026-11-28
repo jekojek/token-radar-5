@@ -166,12 +166,16 @@ and TVL above zero) with their market caps as facts.
 Each row carries a costed 7-step plan: a deposit from its TVL tier ($50 /
 $100 / $150 / $250), gas from a stated per-chain assumption (Ethereum $8
 to set up, L2s $0.30, other chains $0.25–$1), a hold of 30–60 days, and
-active time of 2 hours of setup plus 1 hour a week of check-ins. The low
-end of the expected value is the expected value divided by 10^0.88 (the
-5-fold RMSE). The verdict is a stated rule on the break-even share —
-farm cost / low end: under 0.025% farm, 0.025–0.04% thin, over 0.04%
-skip. On this snapshot: 87 farm, 66 thin, 45 skip. All three stay
-net-positive at a 1% airdrop share on the low end; the verdict ranks the
+active time of 2 hours of setup plus 1 hour a week of check-ins. The
+deposit is tied-up capital, not a cost: it comes back when the user
+withdraws, so the farm cost counts gas only — setup gas, weekly gas, and
+the claim-plus-withdraw gas (two transactions at the weekly
+per-interaction rate). The low end of the expected value is the expected
+value divided by 10^0.88 (the 5-fold RMSE). The verdict is a stated rule
+on the break-even share — farm cost / low end: under 0.025% farm,
+0.025–0.04% thin, over 0.04% skip. On this snapshot: 187 farm, 10 thin,
+1 skip. All three stay net-positive at a 1% airdrop share on the low end
+(the smallest low-end net on the board is $739); the verdict ranks the
 margin, it does not mean a skip row loses money.
 
 ## What the page checks for you

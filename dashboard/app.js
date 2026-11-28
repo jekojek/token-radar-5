@@ -86,7 +86,7 @@
       (row.model.category_offset_dex !== 0 ? ' (' + (row.model.category_offset_dex > 0 ? '+' : '') + row.model.category_offset_dex + ' dex ' + (row.category || 'Other') + ' offset)' : '') + '.',
     ];
     if (row.change_7d !== null) parts.push('Seven-day TVL ' + fmtPct(row.change_7d) + ' moves the value by half its size.');
-    parts.push('A farm here costs ' + fmtUsd(row.farm_plan.total_cost_usd) + ' against a low-end expected value of ' +
+    parts.push('A farm here costs ' + fmtUsd(row.farm_plan.total_cost_usd) + ' in gas you never get back — the ' + fmtUsd(row.farm_plan.deposit_usd) + ' deposit is tied up, not spent, and comes back when you withdraw — against a low-end expected value of ' +
       fmtUsd(row.farm_plan.band_low_usd) + ': break-even at a ' + row.farm_plan.breakeven_share_pct + '% airdrop share, verdict ' + row.farm_plan.verdict + '.');
     return parts.join(' ');
   }
@@ -173,10 +173,13 @@
   // --- controls ------------------------------------------------------------
   function controls() {
     var wrap = el('div', { class: 'controls' });
-    wrap.appendChild(el('button', { class: 'tab', type: 'button', 'aria-pressed': String(state.tab === 'pre-token'), text: 'Pre-token (' + DATA.coverage.board + ')', onclick: function () { state.tab = 'pre-token'; writeHash(); render(); } }));
-    wrap.appendChild(el('button', { class: 'tab', type: 'button', 'aria-pressed': String(state.tab === 'live'), text: 'Live tokens (' + DATA.coverage.live_anchors + ')', onclick: function () { state.tab = 'live'; writeHash(); render(); } }));
+    tabPreBtn = el('button', { class: 'tab', type: 'button', 'aria-pressed': String(state.tab === 'pre-token'), text: 'Pre-token (' + DATA.coverage.board + ')', onclick: function () { state.tab = 'pre-token'; writeHash(); render(); } });
+    wrap.appendChild(tabPreBtn);
+    tabLiveBtn = el('button', { class: 'tab', type: 'button', 'aria-pressed': String(state.tab === 'live'), text: 'Live tokens (' + DATA.coverage.live_anchors + ')', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
+    wrap.appendChild(tabLiveBtn);
     if (state.tab === 'pre-token') {
       var q = el('input', { type: 'search', placeholder: 'Search name or slug', value: state.q, 'aria-label': 'Search protocols' });
+      searchInput = q;
       q.addEventListener('input', function () { state.q = q.value; writeHash(); render(); });
       wrap.appendChild(q);
       var cat = el('select', { 'aria-label': 'Filter by category' });
@@ -424,7 +427,7 @@
         el('li', null, [el('b', { text: 'Chain bonus. ' }), document.createTextNode('Each extra chain adds 2%, up to +6% for 4 or more chains: multi-chain protocols are harder to copy and reach more users. Chain count explains about none of the residual (about -0.01).')]),
         el('li', null, [el('b', { text: 'Momentum. ' }), document.createTextNode('A 7-day rise over 20% adds 3%, any rise adds 1%; a fall under 20% subtracts 3%, any fall subtracts 1%. Small by design — it can never dominate the ranking.')]),
         el('li', null, [el('b', { text: 'Risk flag. ' }), document.createTextNode('A protocol younger than 90 days, or with TVL down more than 20% in a week, is flagged watch. The flag never changes the number; it tells the reader to verify before farming.')]),
-        el('li', null, [el('b', { text: 'Farm plans, costed and netted. ' }), document.createTextNode('Every plan names its deposit (from the protocol\u2019s TVL tier), its gas (a stated per-chain assumption: Ethereum $8 to set up, L2s $0.30, other chains $0.25-$1), its total cost, and its net at the low end of the expected value\u2019s uncertainty band (expected value / 10^' + v.fivefold.rmse_log10.toFixed(2) + '). The verdict is a stated rule on the break-even share: under 0.025% farm, 0.025-0.04% thin, over 0.04% skip — ' + DATA.coverage.verdict_farm + ' farm, ' + DATA.coverage.verdict_thin + ' thin, ' + DATA.coverage.verdict_skip + ' skip. All three stay net-positive at a 1% airdrop share on the low end; the verdict ranks the margin, it does not mean a skip row loses money. Active time is 2 hours of setup plus 1 hour a week of check-ins. The net figures are scenarios at a 1% or 5% airdrop share, not predictions. The 1% and 5% shares are shares of the implied circulating value; the snapshot carries no FDV, unlock schedule or allocation data, so the circulating share at listing is unknown — see the supply panel.')]),
+        el('li', null, [el('b', { text: 'Farm plans, costed and netted. ' }), document.createTextNode('Every plan names its deposit (from the protocol\u2019s TVL tier) — tied-up capital that comes back on withdraw, never a cost — its gas (a stated per-chain assumption: Ethereum $8 to set up, L2s $0.30, other chains $0.25-$1), its sunk cost (setup gas, weekly gas, and the claim-plus-withdraw gas: two transactions at the weekly per-interaction rate), and its net at the low end of the expected value\u2019s uncertainty band (expected value / 10^' + v.fivefold.rmse_log10.toFixed(2) + '). The verdict is a stated rule on the break-even share: under 0.025% farm, 0.025-0.04% thin, over 0.04% skip — ' + DATA.coverage.verdict_farm + ' farm, ' + DATA.coverage.verdict_thin + ' thin, ' + DATA.coverage.verdict_skip + ' skip. All three stay net-positive at a 1% airdrop share on the low end; the verdict ranks the margin, it does not mean a skip row loses money. Active time is 2 hours of setup plus 1 hour a week of check-ins. The net figures are scenarios at a 1% or 5% airdrop share, not predictions. The 1% and 5% shares are shares of the implied circulating value; the snapshot carries no FDV, unlock schedule or allocation data, so the circulating share at listing is unknown — see the supply panel.')]),
       ]),
       el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token. The board is every pre-token protocol in the watchlist style: the snapshot\u2019s ' + DATA.coverage.watchlist + ' watchlist protocols, plus ' + DATA.coverage.below_floor_non_watchlist + ' smaller ones below the $50M floor and ' + DATA.coverage.above_floor_non_watchlist + ' larger ones above it that the watchlist misses. The live-token protocols are set aside with their market caps shown. Implied value is the entry\u2019s own claim, never make.fun\u2019s.' }),
     ]);
@@ -480,13 +483,14 @@
     dialog.appendChild(el('section', { class: 'detail-section' }, [
       el('h3', { text: 'Farm plan — costed' }),
       el('div', { class: 'equation' }, [
-        el('div', null, [el('span', { text: 'Deposit' }), el('b', { class: 'num', text: fmtUsd(fp.deposit_usd) })]),
+        el('div', null, [el('span', { text: 'Deposit (returned on withdraw)' }), el('b', { class: 'num', text: fmtUsd(fp.deposit_usd) })]),
         el('div', null, [el('span', { text: 'Chain (gas)' }), el('b', { class: 'num', text: fp.chain })]),
         el('div', null, [el('span', { text: 'Setup gas' }), el('b', { class: 'num', text: '$' + fp.setup_gas_usd })]),
         el('div', null, [el('span', { text: 'Weekly gas x ' + fp.weeks + ' weeks' }), el('b', { class: 'num', text: '$' + (Math.round(fp.weekly_gas_usd * fp.weeks * 100) / 100) })]),
+        el('div', null, [el('span', { text: 'Claim + withdraw gas' }), el('b', { class: 'num', text: '$' + fp.claim_gas_usd })]),
         el('div', null, [el('span', { text: 'Hold' }), el('b', { class: 'num', text: fp.hold_days + ' days' })]),
         el('div', null, [el('span', { text: 'Active time' }), el('b', { class: 'num', text: fp.active_hours + ' hours' })]),
-        el('div', { class: 'total' }, [el('span', { text: 'Total farm cost' }), el('b', { class: 'num', text: fmtUsd(fp.total_cost_usd) })]),
+        el('div', { class: 'total' }, [el('span', { text: 'Total farm cost (sunk gas only)' }), el('b', { class: 'num', text: fmtUsd(fp.total_cost_usd) })]),
         el('div', null, [el('span', { text: 'Expected value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) })]),
         el('div', null, [el('span', { text: 'Low end (out-of-sample error)' }), el('b', { class: 'num', text: fmtUsd(fp.band_low_usd) })]),
         el('div', null, [el('span', { text: 'Break-even airdrop share' }), el('b', { class: 'num', text: fp.breakeven_share_pct + '%' })]),
@@ -516,23 +520,49 @@
   }
 
   // --- render ----------------------------------------------------------------
-  function render() {
-    app.textContent = '';
-    var shell = el('div', { class: 'shell' });
+  // The shell (header, top 5, controls) is built once and kept alive: the
+  // search input must survive typing, so render() only rebuilds the results
+  // region below the controls. Rebuilding the whole shell on every keystroke
+  // destroyed the focused input after a single character (finding 9).
+  var shell = null;
+  var resultsEl = null;
+  var top10El = null;
+  var panelsEl = null;
+  var searchInput = null;
+  var tabPreBtn = null;
+  var tabLiveBtn = null;
+
+  function buildShell() {
+    shell = el('div', { class: 'shell' });
     shell.appendChild(header());
     shell.appendChild(lede());
-    if (state.tab === 'pre-token') shell.appendChild(top10());
+    top10El = top10();
+    shell.appendChild(top10El);
     shell.appendChild(controls());
-    shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
-    if (state.tab === 'pre-token') {
-      shell.appendChild(oddsPanel());
-      shell.appendChild(supplyPanel());
-      shell.appendChild(coveragePanel());
-      shell.appendChild(modelPanel());
-    }
+    resultsEl = el('div', { class: 'results' });
+    shell.appendChild(resultsEl);
+    panelsEl = el('div', { class: 'panels' });
+    panelsEl.appendChild(oddsPanel());
+    panelsEl.appendChild(supplyPanel());
+    panelsEl.appendChild(coveragePanel());
+    panelsEl.appendChild(modelPanel());
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) app.appendChild(dialog);
+  }
+
+  function render() {
+    if (!shell) buildShell();
+    var pre = state.tab === 'pre-token';
+    top10El.style.display = pre ? '' : 'none';
+    panelsEl.style.display = pre ? '' : 'none';
+    if (tabPreBtn) tabPreBtn.setAttribute('aria-pressed', String(pre));
+    if (tabLiveBtn) tabLiveBtn.setAttribute('aria-pressed', String(!pre));
+    // The search input is never rebuilt, so typing keeps focus and caret.
+    // Only sync its value when it is not the field being typed in.
+    if (searchInput && document.activeElement !== searchInput && searchInput.value !== state.q) searchInput.value = state.q;
+    resultsEl.textContent = '';
+    resultsEl.appendChild(pre ? boardTable() : liveTable());
     if (state.selected) openDetail(state.selected);
   }
 

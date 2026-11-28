@@ -149,6 +149,12 @@ export interface FarmPlan {
   hold_days: number;
   active_hours: number;
   total_gas_usd: number;
+  /** Gas to claim the airdrop and withdraw the deposit: two on-chain
+      transactions, each costed at the same per-interaction gas as a weekly check-in. */
+  claim_gas_usd: number;
+  /** Sunk cost only: setup + weekly gas + claim gas. The deposit is tied-up
+      capital, NOT a cost — it comes back when the user withdraws, so it is
+      never subtracted from the net or the break-even. */
   total_cost_usd: number;
   cost_ratio_pct: number;
   band_low_usd: number;
@@ -820,7 +826,13 @@ export function farmPlan(
   const hold = age === null ? 30 : age < 180 ? 60 : age < 365 ? 45 : 30;
   const weeks = Math.max(1, Math.ceil(hold / 7));
   const totalGas = round2(gas.setup + gas.weekly * weeks);
-  const totalCost = round2(deposit + totalGas);
+  // Claiming the airdrop and withdrawing the deposit are two on-chain
+  // transactions, each costed at the same per-interaction gas as a weekly
+  // check-in on this chain. The deposit itself is NOT a cost: it is tied-up
+  // capital that comes back on withdraw, so the sunk cost — and everything
+  // derived from it (break-even, nets) — counts gas only.
+  const claimGas = round2(2 * gas.weekly);
+  const totalCost = round2(totalGas + claimGas);
   const bandLow = Math.max(1, Math.round(expectedValueUsd / 10 ** cvRmse));
   const breakeven = (totalCost / bandLow) * 100;
   const verdict: FarmPlan['verdict'] = breakeven < FARM_THRESHOLD_PCT ? 'farm' : breakeven < THIN_THRESHOLD_PCT ? 'thin' : 'skip';
@@ -838,6 +850,7 @@ export function farmPlan(
     hold_days: hold,
     active_hours: activeHours,
     total_gas_usd: totalGas,
+    claim_gas_usd: claimGas,
     total_cost_usd: totalCost,
     cost_ratio_pct: round2((totalCost / expectedValueUsd) * 100 * 10000) / 10000,
     band_low_usd: bandLow,
@@ -850,12 +863,12 @@ export function farmPlan(
   };
   const steps = [
     `Open ${p.name} from its official docs on ${chain}, verify the contract address, and connect a fresh wallet used only for farming. Cost: $0`,
-    `Deposit $${deposit} into ${p.name} on ${chain} and save the transaction hash as your receipt. Cost: $${deposit}`,
+    `Deposit $${deposit} into ${p.name} on ${chain} and save the transaction hash as your receipt. Cost: $${deposit} (tied up, returned on withdraw)`,
     `Pay the setup gas on ${chain} to open the position. Cost: $${gas.setup}`,
     `Use ${p.name} once a week — deposit, swap, vote or stake as its own docs describe — for ${weeks} weeks. Cost: $${gas.weekly} per week`,
     `Hold the position for ${hold} days in total; do not withdraw early or the farming streak breaks. Cost: $0`,
     `Watch ${p.name}'s official announcements for the token launch and the claim window; never claim from a DM or ad link. Cost: $0`,
-    `Claim the airdrop from the official claim page when it opens, then withdraw the deposit. Cost: $0`,
+    `Claim the airdrop from the official claim page when it opens, then withdraw the $${deposit} deposit back to your wallet. Cost: $${claimGas} (claim + withdraw gas)`,
   ];
   return { plan, steps };
 }

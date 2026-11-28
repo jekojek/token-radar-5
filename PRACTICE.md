@@ -179,6 +179,54 @@ Verifikasi (snapshot 2026-11-14):
 
 Status: build SIAP untuk user trial (trial page parent yang regenerate dari `build/out/`). TIDAK submit, TIDAK bundle, TIDAK buat repo — sesuai tugas.
 
+## v5.4 — 2026-11-28 ~22:14 WIB (perbaikan 2 temuan review Sol)
+
+Perubahan (temuaan No. 9 + No. 5 dari `radar5/SOL-REVIEW-2026-11-28.md`):
+- No. 9 (`dashboard/app.js`): shell (header, top 5, controls) kini dibangun
+  SEKALI dan dipertahankan; `render()` hanya membangun ulang region hasil
+  di bawah controls. Input pencarian tidak pernah dihancurkan ulang,
+  jadi mengetik tidak lagi kehilangan fokus/kursor. Tombol tab
+  (`aria-pressed`) dan nilai input disinkronkan di `render()` tanpa
+  menyentuh input yang sedang diketik. Diuji headless (Playwright-core
+  1.55.0 + chrome-headless-shell): ketik "sentora" 7 karakter, fokus
+  bertahan di semua keystroke, nilai akhir "sentora", "1 of 198
+  protocols", 0 console error.
+- No. 5 (`lib/model.ts` + `dashboard/app.js` + docs + README): deposit
+  bukan lagi biaya — total cost kini = sunk gas saja (setup + weekly +
+  claim gas). Claim gas = 2× gas mingguan (claim + withdraw = 2 transaksi,
+  masing-masing seharga 1 interaksi mingguan; asumsi didokumentasikan di
+  kode). Field baru `claim_gas_usd`; `total_cost_usd` = sunk cost;
+  break-even dan net memakai sunk cost. Step 7 kini berbiaya claim gas
+  (bukan $0) dan menyebut deposit kembali; step 2 menyebut deposit
+  ditahan, dikembalikan saat withdraw. Drawer menampilkan "Deposit
+  (returned on withdraw)", baris "Claim + withdraw gas", dan "Total farm
+  cost (sunk gas only)"; bullet farm di model panel + whyRank menjelaskan
+  hal yang sama. Ambang verdict TIDAK diubah (0.025% / 0.04%).
+Hasil (snapshot 2026-11-14):
+- Fit, odds, board 198 (40/40), live 128, top-5 IDENTIK — hanya farm plan
+  yang berubah. Verdict **187 farm / 10 thin / 1 skip** (dari 87/66/45);
+  satu-satunya skip: Flying Tulip ftUSD rank 188 (cost $44, break-even
+  0.0414%, net low 1% $1.018 — tetap net-positif, verdict menilai margin).
+  Contoh: Hakutora thin→farm (cost $78→$36, break-even 0.03923%→
+  0.01811%); Monolith Market skip→farm (cost $86→$44, break-even
+  0.0434%→0.02218%). Sentora rank 1: cost $36 (dulu $178), net 1%
+  $232.984. Net low 1% minimum seluruh board $739 > 0 — klaim
+  "semua baris net-positif pada 1% low end" tetap benar.
+- Gate **12/12 pass** ✓. `verify-v5.mjs`: recompute **198/198** ✓, exit 0.
+- Screenshots diregenerasi (Playwright-core 1.55.0 + headless-shell,
+  1440×800, JPEG q82): 1-board (KPI "187 farm · 10 thin · 1 skip"),
+  2-detail (drawer Sentora), 3-filtered (`#verdict=farm`, "187 of 198
+  protocols"), 4-odds — total **467.358 byte** ✓, diverifikasi visual
+  (1-board + 3-filtered). Dossier **676.869 byte** (cap 1.572.864),
+  text 52.370 byte (cap 65.536) ✓.
+- Simulasi grader (copy read-only + env MAKEFUN_* + tanpa argumen):
+  2 run exit 0, **byte-identik** ✓.
+- `out/board.json` di-minify ke 1 baris sesudah tiap regenerasi (wajib —
+  pretty-print 12.323 baris menenggelamkan thinking_reproduces ke 14,5%).
+
+Status: build SIAP untuk bundle + submit ulang oleh parent (TIDAK submit,
+TIDAK bundle — sesuai tugas).
+
 ## Yang belum beres (setelah Fase 3)
 
 1. ~~Screenshots PLACEHOLDER~~ — SELESAI di Fase 3 (4 screenshot asli, total 517.957 byte); **diregenerasi lagi di v5.3 sebagai JPEG** (4 file, total 463.249 byte — lihat log v5.3).

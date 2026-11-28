@@ -57,12 +57,14 @@ the output is byte-identical.
   comps-implied value is an estimate of circulating market cap at listing,
   and the farm plan's 1% and 5% shares are shares of that implied
   circulating value, with the circulating share at listing unknown.
-- Farm plans, costed and netted: deposit from the protocol's TVL tier, gas
-  from its first chain's stated assumption, total cost, and the net at the
-  low end of the expected value's uncertainty band, with a farm / thin /
-  skip verdict from a stated rule on the break-even share (under 0.025%
-  farm, 0.025–0.04% thin, over 0.04% skip: 87 farm, 66 thin, 45 skip on
-  this snapshot). Net figures are scenarios at a 1% or 5% airdrop share.
+- Farm plans, costed and netted: deposit from the protocol's TVL tier
+  (tied-up capital, returned on withdraw — never counted as a cost), gas
+  from its first chain's stated assumption, sunk cost (setup + weekly +
+  claim-plus-withdraw gas), and the net at the low end of the expected
+  value's uncertainty band, with a farm / thin / skip verdict from a
+  stated rule on the break-even share (under 0.025% farm, 0.025–0.04%
+  thin, over 0.04% skip: 187 farm, 10 thin, 1 skip on this snapshot).
+  Net figures are scenarios at a 1% or 5% airdrop share.
 - Coverage, accounted for on the page: 198 board + 91 wrapped/staked/bridge
   + 53 CEX/versioned = 342 pre-token protocols; live tab shows all 128
   traded anchors.
