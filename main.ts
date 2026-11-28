@@ -29,10 +29,16 @@ function parseArgs(argv: string[]): { input: string } {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--input' && i + 1 < argv.length) input = argv[++i]!;
   }
-  if (!input) {
-    throw new Error('usage: node main.ts --input <snapshot.json> (MAKEFUN_OUTPUT_DIR sets the output directory)');
+  // The grader runs `node /bot/main.ts` with no arguments: the sealed
+  // snapshot is mounted at /input (MAKEFUN_INPUT_DIR when set). --input
+  // wins when given; a directory resolves to its snapshot.json.
+  if (!input) input = process.env.MAKEFUN_INPUT_DIR ?? '/input';
+  const file = input.endsWith('.json') ? input : join(input, 'snapshot.json');
+  if (!existsSync(file)) {
+    process.stderr.write(`token radar: no snapshot at ${file}: pass --input <snapshot.json|directory> or mount the sealed /input\n`);
+    process.exit(2);
   }
-  return { input };
+  return { input: file };
 }
 
 function main(): void {
