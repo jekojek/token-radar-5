@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — every value term fitted and tested held-out twice, token odds from the peers' record</title>
+<title>Radar-7 — the snapshot prices itself</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div id="app" aria-busy="true"></div>
+<div id="app"><p class="loading">loading the board…</p></div>
 <script src="../data.js"></script>
+<script type="module">import * as M from './model.js'; window.RADAR_MODEL = M;</script>
 <script src="app.js"></script>
 </body>
 </html>

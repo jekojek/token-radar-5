@@ -570,3 +570,375 @@ app.js (readability penting bagi judge).**
 Status: build v6 SIAP untuk bundle + kit check + trial page (TIDAK submit
 — sesuai tugas; submit hanya setelah pengguna mencoba trial page dan
 bilang OK).
+
+## v7 (30 Nov 2026) — odds multi-predictor + farm pro-rata + dashboard ditulis ulang
+
+Arah: v6 dinilai dev 0.909237 (90,92%), turun 0,87 poin dari v5.3
+(0.917926) dan jauh dari garis bayar (top-10 0.962052, top-3 0.966767);
+interval high v6 0.938203 < low rank-40 0.945810, jadi v6 TIDAK lolos
+screening final. Tiga selisih vs rank 1 (kiencx, "Launch Radar v4") yang
+harus didiagnosis — sebagai OBSERVASI, bukan kesimpulan soal juri
+(juri tidak memberi alasan per game; breakdown top 3 cuma 760 byte):
+(1) implied value kita ~2–3x lebih kecil untuk protokol yang sama
+(Steakhouse kita $25,9M vs mereka $68,7M); (2) farm kita 183 farm / 15
+thin / 0 skip, best net/jam $4.182,57 vs mereka 14/198, net/jam $2–$39;
+(3) edge out-of-sample mereka walk-forward ×2,53 vs flat ×4,37, Brier
+0,215 vs 0,320, vs kita ×1,10–×1,17, R² 0,27. Aturan kejujuran (koreksi
+parent): tiap penyebab yang diklaim harus DIBUKTIKAN dengan angka dari
+validasi beku atau perbandingan kode v6 vs v5.3/v5.4 — bukan tebakan.
+Hipotesis yang tidak terbukti ditulis sebagai hipotesis, bukan fakta.
+Khususnya: "farm terlalu optimis menyebabkan skor turun" dan "juri
+menghukum verdict tidak realistis" adalah HIPOTESIS, bukan fakta —
+parent tidak tahu apa yang ditimbang juri. Kriteria juri (dari rules
+resmi, dibaca live 30 Nov 02:26 WIB): 1 working radar, 2 value model,
+3 farm plans, 4 dashboard as a page, 5 looks made — kriteria pertama
+yang berbeda yang menentukan.
+
+### Diagnosis (skrip di radar5/analysis/r7-diag-a..g.mjs)
+
+- **Diag A (v6 vs v5.3):** rekonstruksi v5.3 dari data board v6 COCOK
+  dengan PRACTICE.md (top-5 sampai dolar; verdict 87/66/45). Perubahan
+  EV top-10 v5.3→v6: Sentora +23,3%, Steakhouse +20,7%, Nonce +68,9%,
+  Bittensor dTAO +68,3%, Theo thUSD +58,7% — adjustment yang di-drop
+  adalah net drag (pengali gabungan v5.3 median 0,743). **Selisih EV vs
+  rank 1 kebanyakan ODDS, bukan value:** value-if-launches kita ≈ mereka
+  (Yuzu ours $9,6M vs theirs $11,3M, 15% selisih); odds forward-2y kita
+  maks 0,49 vs mereka 0,82 — 0,82 mereka bukan forward-2y dari fit kita,
+  melainkan conditional ever-odds (F(∞)−F(a))/(1−F(a)).
+- **Diag B (kandidat value, split beku, RMSE + median miss):** TIDAK ADA
+  kandidat yang memperbaiki RMSE di keempat split vs baseline
+  (curve+offsets k=25, trim 1,5). Ditolak mentah: +log age (WF 1,0290),
+  +growth (lebih buruk hampir di mana-mana), age+growth+chains (WF
+  1,2525), category slopes (5f 1,0395, HO 1,3144). Median miss baseline:
+  WF ×2,43 vs flat ×4,91; LOO ×3,32 vs ×4,83; 5f ×3,34 vs ×4,82; HO
+  ×4,25 vs ×6,77. **Value model v7 TETAP baseline.**
+- **Diag C (odds):** tidak ada kandidat odds yang mengalahkan baseline
+  log-age di kedua half. Cure model: fit Newton pertama tidak pernah
+  bergerak dari init (bug); grid refit menunjukkan cure memperbaiki half
+  A tapi memperburuk half B — GAGAL kedua half, TIDAK di-keep. Empirical
+  token rate by age: 0–90d 0,292; 90–180d 0,188; 180–365d 0,362; 365–730d
+  0,359; 730–1095d 0,557; >1095d 0,821.
+- **Diag D (range honesty, odds Brier, farm baru):** range honesty model
+  v6: LOO P50 53% / P80 82% / within ×3 47%; WF 53% / 72% / 53% —
+  kompetitif dengan pemenang (50–59% / 68–76%). Odds Brier LOO+WF:
+  baseline log-age 0,223/0,272 vs base 0,251/0,324. **Farm baru
+  (deposit min($10k, 0,1% TVL), pool 7%, $25/jam + T-bill): FARM 0 /
+  MARGINAL 141 / SKIP 57** — bar $25/jam tidak tercapai dengan odds
+  forward-2y pada deposit cap itu. Asal $4.182,57/jam v6 (dari
+  board.json baris Sentora): net_low_1pct $29.278 / 7 jam; net_low_1pct
+  = 1% × band_low $2.931.849 − $40 gas — model mengklaim deposit $150
+  menangkap 1% dari EV $28,7M, ~200.000× overweight vs share TVL-nya.
+- **Diag E (odds log-loss + Brier LOO+WF; varian deposit/bar farm):**
+  multi-predictor memperbaiki KEDUA metrik di KEDUA split vs baseline
+  log-age (LOO logloss 0,617 vs 0,649, Brier 0,213 vs 0,223; WF 0,842 vs
+  1,233, Brier 0,258 vs 0,272). +growth: wash. +cat share (pseudo=10):
+  LOO sedikit lebih buruk, WF jauh lebih baik. Farm min($10k, 0,1% TVL)
+  + $25/jam + T-bill → **FARM 31 / MARG 135 / SKIP 32**, maks net/jam
+  $44,13.
+- **Diag F (gap terakhir vs target WF < ×2,26, Brier < 0,193):** slope
+  shrinkage semua gagal; trim 1,25 WF 2,30 (masih > 2,26) tapi LOO lebih
+  buruk. **Tidak ada kandidat value yang mencapai WF < 2,26 sambil
+  menjaga LOO.** Odds cat share pseudo=50: LOO 0,611/0,211, WF
+  0,746/0,242 — memperbaiki kedua metrik di kedua split (terbaik);
+  pseudo=20: LOO 0,615/0,213, WF 0,738/0,241. Vintage year ditolak (WF
+  logloss 0,997). Recal intercept ditolak (WF lebih buruk). **Target
+  TIDAK tercapai — dilaporkan jujur, jangan dredge (jangan tune cutoff
+  WF untuk mempercantik angka — split beku).**
+- **Diag G (pola kestrel: TVL₂w + seasoning, split beku):** two-week mean
+  TVL₂w = √(TVL·TVL/(1+g)) bobot ½ FIXED: RMSE seri baseline di keempat
+  split tapi median miss LEBIH BURUK di keempatnya — DITOLAK, jadi baris
+  ladder tested-not-kept. Seasoning 1−e^(−days/730) sebagai pengali
+  value: jauh lebih buruk di mana-mana (WF RMSE 1,027 vs 0,891, WF med
+  3,48 vs 2,43) — DITOLAK. TVL₂w + seasoning: lebih buruk — DITOLAK.
+
+### Model v7 (lib/model.ts, MODEL_VERSION 'radar-7')
+
+- **Value model TIDAK BERUBAH:** curve (trim 1,5) + category offsets
+  k=25. Validasi beku tidak berubah: 5-fold 0,8796, walk-forward 0,8908,
+  holdout 1,0875, LOO 0,8824; intercept 3,07344, slope 0,51418, n_fit
+  108. WF miss tetap ×2,43 (target < ×2,26 TIDAK tercapai — di dalam band
+  pemenang 2,26–2,81).
+- **Odds DITINGKATKAN ke multi-predictor logistic:** logit = b0 +
+  b1·ln(1+years) + b2·ln(TVL/100M) + b3·growth + b4·catShare (pseudo=50).
+  Beta [−6,814, 1,549, 0,170, −1,835, 10,679], n 532; forward-2y 30d
+  0,41 → 8y 0,24; undated 486d → 0,39. Odds board 0,032–0,595. Diag F:
+  LOO logloss 0,611 / Brier 0,211; WF 0,746 / 0,242. Growth di-keep
+  (Brier seri di kedua split, log-loss dalam 0,005; dipertahankan supaya
+  implied value merespons 7-day growth per kriteria 2 — ketegangan ini
+  dinyatakan terbuka di ladder note).
+- **Kebocoran catShare di LOO/WF — DITEMUKAN & DIPERBAIKI (30 Nov):**
+  build pertama memberi ladder yang berbeda dari diag F (LOO 0,587 vs
+  0,611) dan membalik keputusan pseudo (20 mengalahkan 50 di LOO).
+  Penyebab (terbukti dari kode): `scoreOddsSet` memakai ulang category
+  share yang dihitung SEKALI dari universe penuh untuk tiap fold LOO dan
+  split WF — outcome test bocor ke fitur test. Diag F menghitung ulang
+  share dari baris TRAINING tiap split. Perbaikan: share dihitung ulang
+  dari training rows tiap split (fold LOO: 531 lainnya; WF: half lama
+  saja), pseudo dipassing per baris ladder. Setelah perbaikan ladder
+  mereproduksi diag F PERSIS: log age 0,621/0,214 (WF 0,837/0,258);
+  +log TVL 0,617/0,213 (0,842/0,258); +growth 0,616/0,213 (0,845/0,258);
+  +catShare(50) 0,611/0,211 (0,746/0,242) — keep; catShare(20)
+  0,615/0,213 (0,738/0,241) — **drop** (LOO Brier lebih buruk 0,002).
+  Pseudo=50 terkonfirmasi sebagai shipped shrink. Fit shipped
+  (`fitOdds`) tetap memakai full-data shares — itu training fit, bukan
+  test, jadi tidak ada kebocoran di sana dan angka board/farm tidak
+  berubah. Baseline age feature adalah ln(1+years) (bukan ln(age hari)
+  diag E yang memberi 0,649) — baris multi cocok persis dengan diag E.
+- **Farm DIGANTI (pro-rata):** deposit = min($10.000, 0,1% TVL); pool =
+  7% dari value-if-launches; modelled drop = odds_2y × (deposit/TVL) ×
+  7% × V; fee = gas chain (setup + mingguan×12 + claim + revoke); 12
+  minggu; 0,5j + 0,25j/minggu = 3,5j; T-bill 4%. FARM iff net > T-bill
+  AND net/jam ≥ $25; MARGINAL iff net > 0; SKIP iff net ≤ 0. Hasil:
+  **38 farm / 122 marginal / 38 skip** (vs estimasi desain ~31/135/32
+  dengan odds v6). Best net/jam $47,07 (BounceBit Prime).
+- **Output evidence baru di model.ts (via data.js — BUKAN di teks dossier
+  65.536 byte):** value ladder (RMSE WF+HO dan median-miss LOO+WF per
+  term), odds ladder (Brier + log-loss LOO+WF per term set), range
+  honesty (LOO+WF coverage + typical miss loo_med/wf_med), ledger 758
+  per grup, checks strip data (recompute 198/198, totals, checksum FNV,
+  watchlist 40/40, ledger 758/758), nearest priced peers per baris (8,
+  dengan LOO-predicted model ratio), bootstrap rank ranges (200 refits,
+  p5–p95), sensitivity "what moves the value" (5 skenario), net matrix
+  (deposit $1k/$3k/$10k/$30k × share 3,5%/7%/14%), odds record by
+  years-listed, scatter data.
+- **Satu copy model (pola kestrel):** `dashboard/model.js` (plain ESM,
+  11.311 byte) diimpor main.ts untuk pricing board DAN dimuat halaman
+  untuk recompute live + re-pricing ticket/drop-share. `farmPlan` di
+  model.js mendapat parameter opsional (depositCapUsd, poolShare) dengan
+  default = plan referensi, supaya halaman bisa re-price lewat fungsi
+  yang sama tanpa menduplikasi rumus farm. "The code the judge reads is
+  the code that ranked the board."
+
+### Dashboard v7 (dashboard/app.js + app.css + index.html — ditulis ulang total)
+
+- **Kritik pengguna (langsung): "Punya mu itu dari v1 sampe v6
+  tampilannya kayak AI gratisan."** Elemen v6 yang paling template:
+  card-grid generik, panel besar berisi sedikit, whitespace kosong,
+  font default, kartu rounded generik, warna generik, badge dan judul
+  template. Yang diubah di v7: layout satu kolom padat (max-width
+  1240px), tema gelap near-black navy + aksen AMBER (bukan hijau/teal
+  rank 1 — identitas sendiri), label seksi small-caps, angka
+  monospace/tabular, tabel rapat 12px yang tiap selnya berisi data nyata,
+  hairline 1px, radius 0–2px, tanpa pill badge, tanpa panel kosong.
+  Judul sendiri: "Radar-7 — the snapshot prices itself" (judul v6 nyaris
+  identik dengan rank 1; v7 wajib wording dan identitas visual sendiri).
+- Isi (kerangka pemenang, eksekusi kita): KPI strip 6 tile (WF miss
+  ×2,43 vs flat ×5,52; range honesty 58%·84%; Brier 0,211; terms kept
+  2 of 6 · 4 of 5; worth farming 38 of 198; watchlist 40/40) → accounting
+  bar ledger 758 (11 grup, jumlah persis) → checks strip (refit browser
+  intercept 3,073 slope 0,514 n=108/118 — matches main.ts; 198/198 rows
+  recomputed; totals $751.540.280; checksum 19dc40b7 = main.ts; watchlist
+  40/40; ledger 758/758) → tabel evidence (value ladder 9 baris, odds
+  ladder 5 baris, range honesty, odds record, listing cohorts, supply)
+  → board 198 (verdict tabs, ticket $1k/$3k/$10k/$25k + drop-share
+  3,5%/7%/14% yang re-price live via model.js, search, dropdown
+  category/chain, sortable, CSV/JSON) → farm top (re-priced live) →
+  detail drawer (how the figure is made: TVL × base multiple × size
+  curve × category = launch × odds = implied; nearest peers; sensitivity;
+  net matrix; farm verdict + 11 langkah berbiaya + downside no-token =
+  fee + T-bill; scatter SVG log TVL vs value) → live anchors 128 → footer
+  (metode + target yang TIDAK tercapai, jujur: WF ×2,43 vs < ×2,26;
+  Brier 0,211/0,242 vs < 0,193; cure/ever-odds tidak didukung).
+- **Anggaran teks dossier:** dashboard source total 57.576 byte mentah
+  (app.js 38.557 + css 7.225 + html 471 + model.js 11.311) → teks dossier
+  57.914 byte (cap 65.536, margin ~7.600, tanpa cut line). Dossier total
+  834.483 byte (cap 1.572.864). Catatan: teks dossier memuat file urut
+  path (app.css, app.js, index.html, model.js) dan MEMOTONG file terakhir
+  bila over cap — jadi total HARUS muat; v6 lama (74 KB mentah) akan
+  terpotong di model.js.
+- **Dua bug saat build dashboard (diperbaiki):** (1) index.html memuat
+  `data.js` relatif — padahal data.js ada di root output, bukan di
+  dashboard/ — halaman kosong tanpa error jelas; perbaikan: `../data.js`.
+  (2) field validasi bernama `coverage_1dex`, bukan `coverage` — kolom
+  Coverage menampilkan "NaN%"; perbaikan: pakai `coverage_1dex`, header
+  "Within 1 dex".
+
+### Angka final v7 (snapshot dev 2026-11-14, diverifikasi)
+
+- Validasi frozen EKSKAK (sama dengan v5.4/v6). Term tests (WF/HO RMSE,
+  median LOO/WF): curve keep (0,929/1,100, med ×3,28/×2,55 vs without
+  ×5,14/×5,52); category offsets keep (med with ×3,28/×2,55 vs without
+  ×3,21/×2,93); growth drop; maturity drop; chain drop; momentum drop;
+  noise control kalah (test punya gigi); two-week mean TVL drop (RMSE
+  seri tapi median lebih buruk di semua split); seasoning drop (WF RMSE
+  1,027 vs 0,891).
+- Odds ladder (LOO/WF log-loss/Brier): log age only 0,621/0,214 vs naive
+  0,695/0,251, WF 0,837/0,258 vs naive 0,847/0,324 — keep; +log TVL
+  0,617/0,213, WF 0,842/0,258 — keep; +7-day growth 0,616/0,213, WF
+  0,845/0,258 — keep; +category share (50) 0,611/0,211, WF 0,746/0,242
+  — keep; category share (20 pseudo) 0,615/0,213, WF 0,738/0,241 — drop.
+- Range honesty: LOO P50 54% / P80 83% / within 3× 47% (n=118); WF P50
+  58% / P80 84% / within 3× 53% (n=43). Typical miss shipped model: LOO
+  ×3,32, WF ×2,43.
+- Odds held out: LOO log-loss 0,611 vs naive 0,695 (Brier 0,211 vs
+  0,251); WF 0,746 vs 0,847 (Brier 0,242 vs 0,324).
+- Verdicts **38 farm / 122 marginal / 38 skip**. Best net/jam $47,07
+  (BounceBit Prime). Top 10 by EV: 1 Steakhouse Financial $22.791.146
+  (odds 0,250); 2 Veda $22.317.314 (0,395); 3 Sentora Curator $21.453.679
+  (0,235); 4 USDD $20.040.423 (0,438); 5 Bittensor dTAO $18.324.246
+  (0,575); 6 Gauntlet $14.796.378 (0,216); 7 BitFi Basis $13.789.866
+  (0,473); 8 OnRe $13.118.716 (0,451); 9 Defi Saver Asset Management
+  $12.713.971 (0,490); 10 Polymarket International $11.030.157 (0,307).
+  Board 198 baris (40/40 watchlist), live 128. Top EV $22.791.146,
+  bottom $211.584. Odds 0,032–0,595.
+- Ledger: 40 watchlist + 138 early + 20 off-list + 118 priced comps +
+  298 recorded, no usable cap + 43 bridge + 43 staking + 42 exchange +
+  11 versioned + 5 wrapped + 0 other = 758. Lanes: 198 board + 91
+  styled-out + 53 CEX/versioned + 128 live + 288 traded, no positive
+  mcap + 0 traded, mcap but no TVL = 758.
+- Checks: checksum 19dc40b7; 198/198 rows recomputed; watchlist 40/40;
+  ledger 758/758; totals $751.540.280. Gate **18/18 pass** ✓.
+- `verify-v7.mjs` (tools/, baru — recompute via model.js asli, bukan
+  ekstrak dari app.js): recompute 198/198 + totals + refit + checksum,
+  dossier caps + no cut + 4 images + byte budget, frozen validation,
+  lanes + ledger sum 758, verdict term/odds dihitung ulang dari angka
+  tersimpan, noise control kalah, pseudo=50 shipped / pseudo=20 dropped,
+  odds test menang di kedua split, range honesty sane, farm steps 11 ×
+  20–600 chars, band-low/breakeven-null konsisten, farm verdict rule
+  198/198, re-pricing farm via model.js ($1K/3,5% vs $25K/14%),
+  detail complete, top10 + farm_top terurut, gate 18/18, supply
+  konsisten. **ALL CHECKS PASS (exit 0).** Satu FAIL awal di verify-v7
+  ("band low / breakeven null", 39 baris) ternyata cek yang salah, bukan
+  data: di v7 verdict mengikuti net point-odds, bukan band low — 36
+  baris bandLow>0 tapi skip (net ≤ 0, contoh Sentora bandLow $1,33M,
+  net −$63) dan 3 baris bandLow=0 tapi marginal (oddsLow=0, net positif,
+  contoh Theo thBILL net +$34,50). Cek diperbaiki: hanya invarian
+  breakeven-null ⟺ bandLow=0 yang diassert (0 pelanggaran).
+- Determinisme: dua run main.ts (MAKEFUN_OUTPUT_DIR=/tmp/r7-out dan
+  /tmp/r7-out2) **byte-identik** — dossier.json, board.json, data.js
+  ketiganya identik.
+- Screenshots diregenerasi (Playwright-core + chrome-headless-shell,
+  1280×900, JPEG q82, dari build/out via HTTP 127.0.0.1): 1-board
+  147.684 byte (board + kontrol filter), 2-detail 156.483 byte (drawer
+  Steakhouse: how-made, peers, sensitivity), 3-filtered 135.432 byte
+  (tab Farm: 38 baris, net/jam $27–$47), 4-odds 141.500 byte (odds ladder
+  + range honesty + record + cohorts) — total **581.099 byte**,
+  diverifikasi visual keempatnya, tanpa console error, tanpa horizontal
+  overflow. Setelah regenerasi, main.ts dijalankan 2× lagi agar dossier
+  mengambil screenshot baru, lalu verify-v7 diulang: PASS.
+
+### Catatan proses v7 (untuk build berikutnya)
+
+- **Jebakan path data.js:** halaman di `dashboard/` harus memuat
+  `../data.js` (data.js ada di root output, bukan di dashboard/).
+  Halaman kosong tanpa error jelas bila salah — cek request 404 dulu.
+- **Nama field verifier ≠ nama field data (lagi).** `SplitResult` berisi
+  `coverage_1dex`, bukan `coverage`. `BoardRow` TIDAK berisi flag
+  watchlist/tier — filter tier tidak bisa dibuat dari data.js (hanya
+  verdict/category/chain/search). `FarmPlan` v7 berisi `drop_cond_usd`,
+  `drop_modelled_usd`, `tbill_usd`, `net_usd`, `net_per_hour_usd` —
+  field v6 (`net_1pct`, `net_low_1pct`, dll) SUDAH TIDAK ADA.
+- **Jebakan `scrollIntoView` di skrip screenshot:** `find` dengan
+  `startsWith('The board')` mengenai seksi KPI ("The board, at a
+  glance") duluan, bukan board — screenshot 1-board dan 3-filtered
+  identik. Pakai prefix yang unik ('The board — pre-token') dan
+  bandingkan md5 screenshot.
+- **Jebakan file basi di `screenshots/` output:** `cpSync` main.ts
+  tidak menghapus file lama — `3-terms.jpg` v6 yang tertinggal di
+  /tmp/r7-out/screenshots/ membuat build gagal (5 file > cap 4).
+  Hapus file basi dari output dir sebelum rebuild, atau rebuild ke
+  direktori segar.
+- **Aturan NINDA-FIRST tetap berlaku:** v7 dibangun → Ninda review →
+  nindi verifikasi tiap temuan ke kode sebelum diterapkan → verifikasi
+  ulang. Kode draf Ninda TIDAK PERNAH ditempel verbatim. **Status v7:
+  build SELESAI, menunggu review Ninda (model + app terpisah), lalu
+  simulasi juri vs cover top 3, lalu commit + push. TIDAK submit, TIDAK
+  bundle — itu kerjaan parent.**
+
+Status: build v7 SIAP untuk review Ninda (TIDAK submit — sesuai tugas;
+submit hanya setelah pengguna mencoba trial page dan bilang OK).
+
+### Review Ninda — model (30 Nov 2026, 3 temuan, semua terkonfirmasi & diperbaiki)
+
+1. **HIGH — singular fit bisa lapor converged (fitLogisticMulti).**
+   `converged` hanya mengecek koefisien + gradien, bukan apakah invers
+   Hessian ada. Counterexample Ninda: 2 observasi dengan x identik, satu
+   outcome tiap kelas — gradien 0, Hessian singular, tapi converged:
+   true. Terkonfirmasi dari kode (loop `break` saat inv null, tapi cek
+   akhir tidak memakai inv). Bahaya nyata: fold LOO yang singular akan
+   mempertahankan beta warm-start yang difit DENGAN baris yang ditahan
+   (kebocoran via warm-start). Perbaikan: `converged` kini mensyaratkan
+   invers Hessian final non-null (`hessianOk = inv !== null`, memakai
+   invers mentah sebelum override boundary). Fit 1-D (fitLogistic) punya
+   celah yang sama di cek akhirnya — diperbaiki juga (syarat det final
+   finite dan > 1e-12). Setelah perbaikan: build tetap lolos 18/18 gate,
+   angka tidak berubah (Hessian data nyata invertible).
+2. **MEDIUM — gate finite-value tidak lengkap (validateBoard).**
+   Beberapa field yang ditampilkan tidak dicek gate mana pun: farm
+   deposit, hours, komponen gas; deposit net-matrix; TVL/mcap peer;
+   category shares; undated odds. Terkonfirmasi dari kode (gate
+   farm_plans/detail_complete/validation_finite tidak mencantumkannya).
+   Perbaikan: gate baru `all_numbers_finite` — walk rekursif atas
+   seluruh data board, semua angka harus finite, null diizinkan di mana
+   skema mengizinkannya (tanggal listing hilang, break-even null, SE
+   yang ditahan). Gate count 17 → 18. Build caller (main.ts) sudah throw
+   bila ada gate gagal — terkonfirmasi (baris 50–53).
+3. **MEDIUM — langkah farm mengarang aturan protokol (farmPlan).**
+   "Do not withdraw early or the farming streak breaks" menegaskan
+   aturan kualifikasi untuk semua protokol tanpa memeriksa aturannya.
+   Terkonfirmasi. Perbaikan: langkah kini berbunyi "the plan assumes the
+   full hold; check {name}'s own rules for whether withdrawing early
+   reduces or voids the airdrop". 0 penyebutan "streak" tersisa di board.
+- Leak fix (scoreOddsSet) DINILAI BENAR oleh Ninda: LOO tiap indeks
+  ditahan tepat sekali, train+test pakai share dari training saja; WF
+  pakai share half lama saja; kategori absen fallback ke base rate
+  training; pseudo dipakai per baris ladder; warm-start adalah
+  inisialisasi, bukan kebocoran, bila optimasi mencapai optimum
+  training-only (dengan perbaikan #1, jaminan ini kini berlaku).
+  Keputusan pseudo=50 vs 20 terverifikasi dari metrik: 0,213 >
+  0,211 + 0,001. Ninda tidak bisa mereproduksi angka snapshot (execution
+  tool gagal sebelum command jalan) — verifikasi angka tetap dari
+  verify-v7 + build (bukan dari Ninda).
+- Setelah perbaikan: rebuild + verify-v7 ALL CHECKS PASS, 18/18 gate,
+  determinisme 2× byte-identik (dossier/board/data.js).
+
+## Review Ninda — aplikasi (2026-11-30)
+
+Brief `/tmp/r7-ninda-app-brief.txt` (68.977 byte, app.js/app.css/index.html/model.js ber-nomor baris) → `codex.sh exec`, ~199 dtk, exit 0. Review 15.129 byte. 14 temuan, semua terverifikasi ke kode dan diperbaiki:
+
+1. **HIGH — checks live tidak memverifikasi komponen harga.** Recompute hanya membandingkan EV gabungan; odds basi / launch basi tidak ketahuan. Perbaikan: runChecks bandingkan launch (incl. comps_base), odds (1e-9), EV (integer), low end, dan farm plan (net/net-h/verdict/deposit/total-cost) terpisah; umur dari `M.ageDays()`. Checks strip kini: "198 of 198 rows recomputed here (launch 198 · odds 198 · low end 198 · farm 198)".
+2. **MEDIUM — checksum hash nilai tersimpan, bukan yang dihitung ulang.** Perbaikan: hash dari nilai EV yang dihitung ulang (livePairs).
+3. **MEDIUM — toleransi ±$1 padahal klaim "to the dollar"; refit ±0,002 padahal tampil 3 desimal.** Perbaikan: kesetaraan integer untuk EV; refit dibandingkan pada presisi tampil (`toFixed(3)`).
+4. **MEDIUM — render farm awal tidak pernah memanggil farmPlan.** `M` null saat `reprice()` pertama. Perbaikan: init jalankan runChecks dulu, lalu reprice/renderBoard/renderFarmTop, dibungkus try/catch.
+5. **MEDIUM — net matrix drawer precomputed.** Perbaikan: tiap sel dibuat live via `M.farmPlan` (launch + odds live, 4 ticket × 3 share).
+6. **MEDIUM — drawer terbuka basi saat kontrol berubah; steps dari plan referensi.** Perbaikan: handler ticket/share membuka ulang drawer bila ada; steps diregenerasi via `repriceSteps`.
+7. **MEDIUM — how-made salah identifikasi base multiple & size factor.** `comps_base_usd` SUDAH mengandung size curve + category offset, jadi membaginya dengan TVL bukan flat multiple, dan size factor ≈ 1/category (Steakhouse 0,93 = 1/1,07). Perbaikan: dekomposisi dari input independen — flat = median mcap/TVL (0,246), curve = 10^(intercept + slope×log10 TVL), size = curve/(TVL×flat), category = 10^(offset eksak). Steakhouse kini: $2,75B × 0,246 × 0,125 × 1,077 = $91,07M × 0,25 = $22,79M. Faktor tampil 3 desimal (2 desimal memberi selisih pembulatan 3,7%).
+8. **HIGH — "Break-even drop share" menghilangkan bagian farmer dari TVL.** Low end adalah nilai seluruh protokol; farmer menerima (deposit/TVL) × pool share × bandLow. Kode lama: totalCost/bandLow → Steakhouse 0,000169% (salah 5 orde magnitudo). Benar: $2,55 / ((10.000/2,75e9) × $1.511.579) = **46,46%**. Perbaikan di model.js (shared): `breakeven = farmerLowAtFullPool <= totalCost ? null : r6((totalCost/farmerLowAtFullPool)*100)` — null bila pool 100% pun tak menutup gas. Gate baru `farm_breakeven` memverifikasi rumus dari deposit/TVL/bandLow/totalCost tiap baris. Verdict + implied value tidak berubah.
+9. **MEDIUM — data.js gagal → halaman stuck "loading…".** Perbaikan: guard di awal IIFE + try/catch di init, tampilkan pesan load-error.
+10. **MEDIUM — teks farm tetap 7% setelah user pilih share lain; KPI "Worth farming" tetap hitungan referensi.** Perbaikan: renderFarmTop update subtitle/note dari ticket/share; KPI diperbarui live dari hitungan verdict live.
+11. **LOW — wording range honesty salah (klaim band pakai lebar low end).** Diperbaiki: "the same residual-error estimate the low end uses, but not the same width".
+12. **LOW — "Ranks in order" tidak cek field rank.** Perbaikan: cek `r.rank === i+1` + urutan nilai yang dihitung ulang.
+13. **LOW — wording noise control menegaskan jaminan yang tidak ada.** Diperbaiki di app.js DAN lib/model.ts (field `what`): "adds no information, so it is expected to lose on balance — a control that won everywhere would mean the test cannot tell signal from noise."
+14. **MEDIUM — CSV tidak mencegah formula spreadsheet.** Perbaikan: `csvCell()` — awali `'` bila sel dimulai `= + - @` tab/CR, lalu escape quotes.
+
+Lainnya: tidak ada model race; tidak ada teks snapshot tak ter-escape kecuali `avail.join` (diperbaiki); orientasi kiri/kanan scatter BENAR (TVL besar ke kanan, value besar ke atas); dead code: entri KPI ke-4 dihapus, sort dihubungkan ke header kolom (bukan dihapus), CSS tak terpakai dihapus. Ninda tidak memverifikasi main.ts/lib/model.ts/data.js/screenshot/ukuran file — verifikasi itu dari build + verify-v7 + browser test.
+
+**Krisis byte budget:** setelah perbaikan, teks dossier 67.922 byte — LEWAT cap 65.536. Perbaikan: prosa 11 langkah keluar dari model.js (2.327 byte) kembali ke lib/model.ts (bukan teks dossier); model.js dapat `repriceSteps` (~500 byte) yang mengganti deposit referensi dengan deposit saat ini di steps tersimpan (deposit satu-satunya angka yang bergerak dengan ticket — terverifikasi dari isi 11 langkah); pengetatan prosa di model.js/app.js/app.css. Teks dossier kini **64.963 byte (margin 573)**. verify-v7: ALL CHECKS PASS.
+
+**Screenshot trap:** 1-board sempat menampilkan board terurut ASCENDING (state sort dari test bocor ke screenshot). Perbaikan: test reload halaman sebelum bagian screenshot — 1-board kini rank order default. 3-filtered kini membuka drawer baris farm teratas (Drakewell) di atas board Farm — inline farm plan seperti #3.
+
+## Simulasi juri vs top 3 (2026-11-30)
+
+Brief `/tmp/r7-ninda-judge-brief.txt` (10.503 byte: 5 kriteria resmi + angka Radar-7 + angka top 3 dari screenshot) → Ninda sebagai juri, pairwise, margin 1–5. Hasil (prediksi, bukan fakta — Ninda tidak melihat source/screenshot):
+
+- **Radar-7 vs #1 kiencx: menang margin 1** — kriteria 2: WF miss ×2,43 vs ×2,53. Kriteria 1, 3, 4 seri (provisional); kriteria 5 tak ditentukan.
+- **Radar-7 vs #2 beni-1997: menang margin 1** — kriteria 2: ×2,43 vs ×2,81; P80 84% vs 68% (nominal 80%).
+- **Radar-7 vs #3 kevin: kalah margin 1** — kriteria 2: ×2,26 vs ×2,43; kriteria 3–4 menguatkan (capital charge terintegrasi di budget farm #3: $44,20 gas + $63,29 capital charge; inline farm plan di filtered view #3).
+- Skor game prediksi: 0,60–0,40; 0,60–0,40; 0,40–0,60.
+
+Perbaikan yang diterapkan dari simulasi:
+- **Capital charge sebagai baris budget** di farmbox drawer (T-bill 4% atas deposit + net setelah capital charge). Aturan verdict TIDAK berubah (net > T-bill AND ≥ $25/h) — deduct capital charge dari net DAN membandingkan net dengan T-bill akan double-count. Ninda mengingatkan ini eksplisit.
+- **Inline farm plan di filtered view**: test browser membuka drawer baris farm teratas untuk screenshot 3-filtered.
+- **Evidence di header board**: "WF miss ×2,43 · Brier 0,211 · range 58%/84%" — agar evidence terlihat di screenshot board sendiri (juri hanya menerima 3 screenshot; screenshot ke-4 odds mungkin tidak dibaca).
+- Yang TIDAK dijanjikan: memperbaiki ×2,43 ke < ×2,26 dari hasil validasi yang sama (butuh perbaikan model nyata + evaluasi baru; reuse hasil validasi untuk memilih varian = overclaim). Target tak tercapai tetap dinyatakan jujur di footer.
+
+Catatan Ninda dari simulasi: Brier top 3 tidak punya evaluation regime yang dinyatakan, jadi perbandingan Brier langsung tidak aman; selisih 6 protokol board (198 vs 192 #3) tidak bisa diputuskan tanpa aturan eligibilitas mereka; screenshot ke-4 (odds) mungkin tidak diterima juri — evidence harus ada di 3 screenshot utama + source text + board.json.
+
+## Status akhir v7 (2026-11-30)
+
+- Gate **19/19 pass**; verify-v7 ALL CHECKS PASS; determinisme 2× byte-identik (dossier/board/data.js/app.js).
+- Teks dossier **64.963 byte** (cap 65.536, margin 573); dossier total 837.087 byte (cap 1.572.864).
+- Screenshots: 1-board 148.438, 2-detail 152.181, 3-filtered 150.713, 4-odds 139.518 — semua ≤ 512 KiB, diverifikasi visual.
+- Browser test (`tools/browser-test-v7.mjs`): 0 console error, 0 page error, 0 failed request, tanpa overflow; checks strip hijau penuh (component-wise 198/198); sort terverifikasi (klik Implied 2× → baris pertama monolith-market $211,6K); drawer Steakhouse terverifikasi (how-made 0,246×0,125×1,077; break-even 46,46%; downside $95; step 4 $10K → $25K setelah ganti ticket tanpa buka ulang drawer); farm top $25K/14% Drakewell net $586, $167,56/h.
+- Target yang TIDAK tercapai (jujur, di footer): WF miss ×2,43 vs < ×2,26; Brier 0,211 LOO / 0,242 WF vs < 0,193; cure/ever-odds tidak didukung.
+- SISA: commit + push. TIDAK submit, TIDAK bundle.

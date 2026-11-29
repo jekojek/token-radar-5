@@ -1,4 +1,4 @@
-# How Token Radar (radar-6) works
+# How Token Radar (radar-7) works
 
 The radar prices every pre-token protocol in the sealed DefiLlama snapshot
 and ranks them by **expected value**: what the market would pay for the
@@ -106,50 +106,70 @@ against a 0.88 dex residual spread).
 
 ## Token odds
 
-Logistic `P(has a token) ~ log(age in days)`, fitted by Newton/IRLS on the
-532 dated, non-CEX, non-versioned protocols in the snapshot. Intercept
-−4.3538, slope on log age 0.6892. The fit is guarded: every Newton step is
+Multi-predictor logistic `P(has a token) ~ ln(1+years listed) +
+ln(TVL/$100M) + 7-day growth + category token share`, fitted by
+Newton/IRLS on the 532 dated, non-CEX, non-versioned protocols in the
+snapshot. Beta [−6.814, 1.549, 0.170, −1.835, 10.679]: the age term
+dominates, the TVL term is small and positive, the growth term is
+negative (fast-growing protocols tokenise later — the same sign the top
+entries show), and the category share carries the largest weight (a
+protocol in a category where most peers already have tokens is far more
+likely to follow). The category share is shrunk toward the base rate
+with 50 pseudo-observations. The fit is guarded: every Newton step is
 halved until the log-likelihood improves, a singular Hessian or a
-non-finite step stops the iteration, a negative slope is clamped to 0, and
-a fit is only called converged when the data can identify one (an empty
-set, a single outcome class, a single predictor value, or perfectly
-separated classes return non-converged, and the build fails rather than
-scoring from garbage). Standard errors and the intercept–slope covariance
-come from the inverse Hessian at convergence, and the forward-2-year odds
-carry an approximate 90% band by the delta method. When the fit has no
-usable covariance, the lower bound is 0 — a low end that cannot be
-bounded is $0, not the point odds. Forward 2-year odds for a protocol
-still without a token at age `a` are `(F(a+730) − F(a)) / (1 − F(a))`:
+non-finite step stops the iteration, the age coefficient is clamped to
+≥ 0, and a fit is only called converged when the data can identify one
+(an empty set, a single outcome class, a single predictor value, or
+perfectly separated classes return non-converged, and the build fails
+rather than scoring from garbage). Standard errors and the full
+covariance come from the inverse Hessian at convergence, and the
+forward-2-year odds carry an approximate 90% band by the delta method.
+When the fit has no usable covariance, the lower bound is 0 — a low end
+that cannot be bounded is $0, not the point odds. Forward 2-year odds
+for a protocol still without a token at age `a` are `(F(a+730) − F(a)) /
+(1 − F(a))`, holding its TVL, growth and category fixed; the table below
+is at the median features:
 
 | Age with no token | Peers with a token by now | Odds of a token in 2y | 90% band |
 |---|---|---|---|
-| 30 days | 12% | 49% | 44–55% |
-| 90 days | 22% | 44% | 38–51% |
-| 180 days | 32% | 39% | 32–46% |
-| 1 year | 43% | 33% | 25–40% |
-| 2 years | 55% | 25% | 19–32% |
-| 3 years | 62% | 21% | 15–26% |
-| 4 years | 66% | 18% | 13–23% |
-| 5.5 years | 71% | 14% | 10–19% |
-| 8 years | 76% | 11% | 8–15% |
+| 30 days | 17% | 41% | 35–47% |
+| 90 days | 20% | 41% | 34–47% |
+| 180 days | 25% | 41% | 34–48% |
+| 1 year | 35% | 40% | 32–48% |
+| 2 years | 50% | 38% | 29–47% |
+| 3 years | 61% | 35% | 26–44% |
+| 4 years | 69% | 32% | 23–40% |
+| 5.5 years | 77% | 28% | 21–36% |
+| 8 years | 85% | 24% | 17–30% |
 
 The cohort share rises with age (most peers eventually list) while the
 forward odds fall (the longer a protocol runs without a token, the less
 likely the next two years bring one). Both are shown; they are not a
 contradiction. Protocols with no listing date take the odds at the median
-pre-token age, 486 days → 30%. The fit is a smooth summary, not a perfect
+pre-token age, 486 days → 39%. The fit is a smooth summary, not a perfect
 one: it underestimates the 0–90 day bucket (29% of peers have a token, the
-curve says 15%) and overestimates the 1–2 year band (36% vs 50%).
+curve says 18%) and overestimates the 1–2 year band (36% vs 43%).
 Cohorts differ — protocols listed in 2021–23 listed far more often than
 2024–25 ones — so the odds mix vintages. The 2-year horizon is the
 entry's own choice, stated on the page.
 
-Held out on two halves (split by a hash of the slug, the logistic fitted
-on one half and scored on the other, against the naive token rate of the
-training half), the odds beat the naive rate on both halves, modestly:
-half A (n_train 254, n_test 278) log-loss 0.679 vs 0.696, Brier 0.232 vs
-0.251; half B (n_train 278, n_test 254) log-loss 0.632 vs 0.695, Brier
-0.219 vs 0.251. The age signal is real but weak, and the page says so.
+The term set is tested on two frozen splits — leave-one-out and
+walk-forward at the median listing date of the dated universe — against
+the naive token rate of each training set, with the category share
+recomputed from the training rows of each split so no test outcome leaks
+into a test row's features. The ladder: log age only, LOO log-loss 0.621
+(Brier 0.214), walk-forward 0.837 (0.258); + log TVL, 0.617 (0.213) /
+0.842 (0.258); + 7-day growth, 0.616 (0.213) / 0.845 (0.258); + category
+token share (50), 0.611 (0.211) / 0.746 (0.242) — kept; the 20-pseudo
+shrink, 0.615 (0.213) / 0.738 (0.241) — dropped, because it loses on the
+LOO Brier. A term set is kept when it improves or ties Brier on both
+splits (within 0.001) with log-loss within 0.005 on both. Growth is kept
+on a tie (Brier ties on both splits) so the implied value responds to
+7-day growth; a strict log-loss-only rule would drop it, and the ladder
+says so. Against the targets the entry set for itself — walk-forward
+typical miss under ×2.26 and odds Brier under 0.193 — it falls short
+(×2.43; 0.211 LOO / 0.242 walk-forward), and the dashboard states that
+plainly instead of claiming it.
 
 Cohort sensitivity — the vintage assumption, tested: fitting each listing
 cohort separately shows how far the pooled fit stretches. Listed 2021–23
@@ -158,7 +178,8 @@ cohort separately shows how far the pooled fit stretches. Listed 2021–23
 so those numbers are shown with a warning. Listed 2024–25 (n=278, token
 rate 44%): forward-2y odds 48% at 30 days, 44% at 1 year, 38% at 2 years
 (slope 1.20, SE 0.39). The pooled odds mix vintages, and the ranking
-inherits that mix.
+inherits that mix. A cure model — a share of protocols that never
+tokenise — was fitted and failed both halves, so no ever-odds is claimed.
 
 ## Supply, unlocks and what this radar cannot see
 
@@ -216,10 +237,10 @@ about a 22x spread between quartiles).
 Two consequences follow. First, the comps-implied value is an estimate
 of circulating market cap at listing, not of fully diluted value: a
 token that lists with a small circulating share is worth more in fully
-diluted terms than the number on the board. Second, the farm plan's 1%
-and 5% scenarios are shares of the implied circulating value; the
-circulating share at listing is unknown for every protocol here, because
-the snapshot carries no supply schedule to compute it from.
+diluted terms than the number on the board. Second, the farm plan's 7%
+pool is a share of the implied circulating value; the circulating share
+at listing is unknown for every protocol here, because the snapshot
+carries no supply schedule to compute it from.
 
 ## The board
 
@@ -238,40 +259,74 @@ zero or negative market-cap field, 30 with a token id but no market cap)
 
 ## Farm plans and verdicts
 
-Each row carries a costed 11-step plan: a deposit from its TVL tier ($50 /
-$100 / $150 / $250), gas from a stated per-chain assumption (Ethereum $8
-to set up, L2s $0.30, other chains $0.25–$1), a hold of 30–60 days, and
-active time of 2 hours of setup plus 1 hour a week of check-ins. The
-deposit is tied-up capital, not a cost: it comes back when the user
-withdraws, so the farm cost counts gas only — setup gas, weekly gas, the
-claim-plus-withdraw gas (two transactions at the weekly
-per-interaction rate), and the revoke-approvals gas (one more transaction
-at the same rate; revoking is a prescribed step of the plan, so its gas
-is part of the sunk cost). The low end of the expected value is the
-comps-implied value at one residual sigma (divided by 10^0.88) times the
-lower 90% bound of the token odds — it counts curve error and odds
-uncertainty together, not the curve alone. A zero lower odds bound is a
-$0 low end, with no finite break-even and a skip verdict. The verdict is
-a stated rule on the break-even share — farm cost / low end: under
-0.025% farm, 0.025–0.04% thin, over 0.04% skip. On this snapshot: 183
-farm, 15 thin, 0 skip. All rows stay net-positive at a 1% airdrop share
-on the low end (the smallest low-end net on the board is $600); the
-verdict ranks the margin, it does not mean a skip row loses money. The
-best net per active hour at 1% is $4,182.57 (Sentora Curator, $40 sunk
-cost, break-even 0.001364%).
+Each row carries a costed 11-step plan, pro-rata: the farmer's share of
+the airdrop pool is their share of the TVL, not a fixed percent of the
+whole token value. Deposit min($10,000, 0.1% of TVL) — a single wallet
+larger than 0.1% of the pool is a whale, not a farmer; gas from a stated
+per-chain assumption (Ethereum $8 to set up, L2s $0.30, other chains
+$0.25–$1); a hold of 84 days (12 weeks); active time 3.5 hours (half an
+hour of setup plus 15 minutes a week of check-ins). The deposit is
+tied-up capital, not a cost: it comes back when the user withdraws, so
+the farm cost counts gas only — setup gas, weekly gas, the claim-plus-
+withdraw gas (two transactions at the weekly per-interaction rate), and
+the revoke-approvals gas (one more transaction at the same rate; revoking
+is a prescribed step of the plan, so its gas is part of the sunk cost).
+The modelled drop is the forward-2y token odds times (deposit/TVL) times
+7% of the value if a token launches; the net is the modelled drop minus
+the sunk cost, judged against a 4% T-bill on the same deposit over the
+hold. The verdict is a stated rule: farm iff the net beats the T-bill
+AND pays at least $25 an hour; marginal iff the net is positive; skip
+otherwise. The drawer shows the T-bill as a capital-charge line in the
+farm budget (gas + capital charge, with the net after capital charge
+alongside), so the opportunity cost is a visible deduction, not a
+footnote — the verdict rule itself is unchanged, because deducting the
+charge from the net AND comparing the net with the T-bill would count it
+twice. On this snapshot: 38 farm, 122 marginal, 38 skip. The best
+net per active hour is $47.07 (BounceBit Prime, $10,000 ticket, 7% pool).
+The low end of the expected value is the comps-implied value at one
+residual sigma (divided by 10^0.88) times the lower 90% bound of the
+token odds — it counts curve error and odds uncertainty together, not
+the curve alone. A zero lower odds bound is a $0 low end, with no finite
+break-even; the verdict does not follow the low end, it follows the
+point-odds net, so a row can have a $0 low end and still be marginal.
+The break-even drop share is computed from the farmer's share of the
+low end — gas divided by (deposit/TVL) × low end — and is null when even
+a 100% pool share would not cover the gas (the earlier version divided
+by the whole-protocol low end and understated it by TVL/deposit; the
+Steakhouse figure was 0.000169% and is 46.46%).
+The detail view shows the no-token downside explicitly: the deposit
+comes back on withdraw, so the loss is the gas plus the T-bill the
+deposit would have earned. The dashboard lets the reader re-price every
+plan at a $1K/$3K/$10K/$25K ticket and a 3.5%/7%/14% drop share through
+the same `model.js` function that priced the board, and shows a net
+matrix (four deposits × three drop shares) per protocol.
 
 ## What the page checks for you
 
 The dashboard recomputes every expected value in the browser from the
-same snapshot figures and compares it with `board.json` — the integrity
-panel reports how many of the 198 rows recompute to the same dollar (base,
-comps-implied value, expected value, odds). The cover strip shows the
-entry checking itself: watchlist 40/40, board 198, live anchors 128,
-validation vs naive, the odds range, the verdict split, the gate count
-(14/14 pass) and the best net per active hour. The terms panel shows the
-two blind splits behind every keep/drop verdict, the odds panel shows the
-band, the held-out test and the cohort sensitivity, and the farm panel
-shows the top 10 by net per hour. The model panel states the fit, the
-four held-out tests, the odds table with its misfit, and the verdict
-rule. Nothing on the page is a claim the page does not also show the
-arithmetic for.
+same snapshot figures and compares it with `board.json` — the checks
+strip reports the refit of the value curve from the live anchors
+(intercept 3.073, slope 0.514, n=108/118 — matches main.ts), and the
+component-wise recompute of all 198 rows (launch 198, odds 198, low end
+198, farm 198), whether the ranks are in order, whether the totals equal
+$751,540,280, the FNV checksum (19dc40b7 = main.ts, hashed from the
+recomputed values, not the stored ones), watchlist 40/40 and ledger
+758/758. The recompute runs through `dashboard/model.js` — the one copy
+of the model, imported by main.ts to price the board and loaded by the
+page. The KPI strip shows
+the walk-forward typical miss (×2.43 vs flat ×5.52), the range honesty
+(58% · 84% walk-forward), the token-odds Brier (0.211 LOO / 0.242
+walk-forward), the terms kept (2 of 6 value · 4 of 5 odds), the farm
+split (38 of 198) and the watchlist (40/40). The evidence tables show the
+two blind splits behind every keep/drop verdict, the odds ladder, the
+range honesty, the odds record and the cohort sensitivity, and the supply
+table names what the snapshot cannot say. The board is sortable and
+filterable by verdict, category, chain and search, and re-prices the farm
+live at another ticket or drop share. The detail drawer shows how the
+figure is made, the nearest priced peers with their held-out model
+ratios, what moves the value, the net by deposit × drop share, the farm
+verdict with its two outcomes, and the costed plan. The footer states
+what was not reached: walk-forward miss ×2.43 against a target of
+< ×2.26, odds Brier 0.211/0.242 against < 0.193, and the cure model that
+failed both halves. Nothing on the page is a claim the page does not also
+show the arithmetic for. Gate checks: 19/19 pass.

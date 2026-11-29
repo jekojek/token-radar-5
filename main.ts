@@ -1,4 +1,4 @@
-// Token Radar radar-5 — main.ts
+// Token Radar radar-7 — main.ts
 // Reads a sealed DefiLlama snapshot, scores every watchlist-style pre-token
 // protocol by expected value (comps-implied value x forward-2y token odds),
 // and writes the board, the dashboard data, the dashboard, the screenshots
@@ -18,7 +18,7 @@ import { buildBoard, MODEL_VERSION, type Snapshot } from './lib/model.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The dossier cap is 1.5 MiB TOTAL (text + base64 screenshots). The dashboard
-// text is ~44 KB, so four screenshots share ~1.15 MB raw: keep each at or
+// text is up to ~65 KB, so four screenshots share ~1.13 MB raw: keep each at or
 // under ~250 KB (JPEG quality or quantized PNG), or drop to three screenshots
 // (the kit's 300-350 KB guidance is written for three). buildDossier throws
 // when the cap is exceeded, so an oversize set fails loudly here, not at submit.
@@ -91,24 +91,36 @@ function main(): void {
       ` | LOO ${v.loo.rmse_log10.toFixed(4)} vs ${v.loo.naive_rmse_log10.toFixed(4)} (x${v.loo.vs_naive.toFixed(2)})`,
   );
   console.log(
-    `odds logistic P(token) ~ log(age): intercept ${data.odds.intercept.toFixed(4)}, slope ${data.odds.slope_log_age.toFixed(4)}, ` +
+    `odds logistic P(token) ~ [${data.odds.features.join(', ')}]: beta [${data.odds.beta.map((b) => b.toFixed(3)).join(', ')}], ` +
       `n ${data.odds.n}; forward-2y at 30d ${data.odds.table[0]!.forward_2y} -> 8y ${data.odds.table[data.odds.table.length - 1]!.forward_2y}; undated age ${data.odds.undated_age_days}d -> ${data.odds.undated_odds}`,
   );
   console.log(
     `board ${data.coverage.board} rows (${data.coverage.watchlist_in_board}/${data.coverage.watchlist} watchlist), ` +
-      `live ${data.coverage.live_anchors} anchors; verdicts ${data.coverage.verdict_farm} farm / ${data.coverage.verdict_thin} thin / ${data.coverage.verdict_skip} skip`,
+      `live ${data.coverage.live_anchors} anchors; verdicts ${data.coverage.verdict_farm} farm / ${data.coverage.verdict_marginal} marginal / ${data.coverage.verdict_skip} skip`,
   );
   console.log(
     `lanes: ${data.coverage.board} board + ${data.coverage.styled_excluded} styled-out + ${data.coverage.cex_versioned_excluded} CEX/versioned + ${data.coverage.live_anchors} live + ${data.coverage.traded_no_positive_mcap} traded, no positive mcap + ${data.coverage.traded_mcap_positive_tvl_nonpositive} traded, mcap but no TVL = ${data.coverage.snapshot_total} protocols`,
   );
-  console.log('term tests (two blind splits, walk-forward / holdout RMSE in dex):');
+  console.log(
+    `ledger: ${data.coverage.ledger_watchlist} watchlist + ${data.coverage.ledger_early} early + ${data.coverage.ledger_offlist} off-list + ${data.coverage.ledger_priced_comp} priced comps + ${data.coverage.ledger_recorded_no_cap} recorded, no usable cap + ${data.coverage.ledger_out_bridge} bridge + ${data.coverage.ledger_out_staking} staking + ${data.coverage.ledger_out_exchange} exchange + ${data.coverage.ledger_out_versioned} versioned + ${data.coverage.ledger_out_wrapped} wrapped + ${data.coverage.ledger_out_other} other = ${data.checks.ledger_total} protocols`,
+  );
+  console.log('term tests (two blind splits, walk-forward / holdout RMSE in dex, median miss LOO / WF):');
   for (const t of data.term_tests.rows) {
     console.log(
-      `  ${t.term}: with ${t.with_rmse_walk_forward.toFixed(3)}/${t.with_rmse_holdout.toFixed(3)} vs without ${t.without_rmse_walk_forward.toFixed(3)}/${t.without_rmse_holdout.toFixed(3)} — ${t.verdict}`,
+      `  ${t.term}: with ${t.with_rmse_walk_forward.toFixed(3)}/${t.with_rmse_holdout.toFixed(3)} vs without ${t.without_rmse_walk_forward.toFixed(3)}/${t.without_rmse_holdout.toFixed(3)}; median with x${t.with_med_loo.toFixed(2)}/x${t.with_med_walk_forward.toFixed(2)} vs without x${t.without_med_loo.toFixed(2)}/x${t.without_med_walk_forward.toFixed(2)} — ${t.verdict}`,
+    );
+  }
+  console.log('odds ladder (LOO / walk-forward log-loss and Brier):');
+  for (const t of data.odds_ladder.rows) {
+    console.log(
+      `  ${t.term}: LOO ${t.loo_logloss}/${t.loo_brier} vs naive ${t.loo_naive_logloss}/${t.loo_naive_brier}; WF ${t.wf_logloss}/${t.wf_brier} vs naive ${t.wf_naive_logloss}/${t.wf_naive_brier} — ${t.verdict}`,
     );
   }
   console.log(
-    `odds held out: half A log-loss ${data.odds_test.half_a.logloss} vs naive ${data.odds_test.half_a.naive_logloss} (Brier ${data.odds_test.half_a.brier} vs ${data.odds_test.half_a.naive_brier}); half B log-loss ${data.odds_test.half_b.logloss} vs naive ${data.odds_test.half_b.naive_logloss} (Brier ${data.odds_test.half_b.brier} vs ${data.odds_test.half_b.naive_brier})`,
+    `range honesty: LOO P50 ${Math.round(data.range_honesty.loo_p50 * 100)}% / P80 ${Math.round(data.range_honesty.loo_p80 * 100)}% / within 3x ${Math.round(data.range_honesty.loo_within_3x * 100)}% (n=${data.range_honesty.n_loo}); WF P50 ${Math.round(data.range_honesty.wf_p50 * 100)}% / P80 ${Math.round(data.range_honesty.wf_p80 * 100)}% / within 3x ${Math.round(data.range_honesty.wf_within_3x * 100)}% (n=${data.range_honesty.n_wf})`,
+  );
+  console.log(
+    `odds held out: LOO log-loss ${data.odds_test.loo.logloss} vs naive ${data.odds_test.loo.naive_logloss} (Brier ${data.odds_test.loo.brier} vs ${data.odds_test.loo.naive_brier}); WF log-loss ${data.odds_test.walk_forward.logloss} vs naive ${data.odds_test.walk_forward.naive_logloss} (Brier ${data.odds_test.walk_forward.brier} vs ${data.odds_test.walk_forward.naive_brier})`,
   );
   for (const co of data.odds_cohorts) {
     console.log(
