@@ -98,8 +98,26 @@ function main(): void {
     `board ${data.coverage.board} rows (${data.coverage.watchlist_in_board}/${data.coverage.watchlist} watchlist), ` +
       `live ${data.coverage.live_anchors} anchors; verdicts ${data.coverage.verdict_farm} farm / ${data.coverage.verdict_thin} thin / ${data.coverage.verdict_skip} skip`,
   );
-  console.log('top 5 by expected value:');
-  for (const t of data.top5) {
+  console.log(
+    `lanes: ${data.coverage.board} board + ${data.coverage.styled_excluded} styled-out + ${data.coverage.cex_versioned_excluded} CEX/versioned + ${data.coverage.live_anchors} live + ${data.coverage.traded_no_positive_mcap} traded, no positive mcap + ${data.coverage.traded_mcap_positive_tvl_nonpositive} traded, mcap but no TVL = ${data.coverage.snapshot_total} protocols`,
+  );
+  console.log('term tests (two blind splits, walk-forward / holdout RMSE in dex):');
+  for (const t of data.term_tests.rows) {
+    console.log(
+      `  ${t.term}: with ${t.with_rmse_walk_forward.toFixed(3)}/${t.with_rmse_holdout.toFixed(3)} vs without ${t.without_rmse_walk_forward.toFixed(3)}/${t.without_rmse_holdout.toFixed(3)} — ${t.verdict}`,
+    );
+  }
+  console.log(
+    `odds held out: half A log-loss ${data.odds_test.half_a.logloss} vs naive ${data.odds_test.half_a.naive_logloss} (Brier ${data.odds_test.half_a.brier} vs ${data.odds_test.half_a.naive_brier}); half B log-loss ${data.odds_test.half_b.logloss} vs naive ${data.odds_test.half_b.naive_logloss} (Brier ${data.odds_test.half_b.brier} vs ${data.odds_test.half_b.naive_brier})`,
+  );
+  for (const co of data.odds_cohorts) {
+    console.log(
+      `  odds cohort ${co.label}: n=${co.n}, token rate ${co.token_rate === null ? 'n/a' : co.token_rate}${co.fitted ? `, forward-2y at 30d ${co.forward_30d}, 1y ${co.forward_1y}, 2y ${co.forward_2y}` : ', not fitted'}`,
+    );
+  }
+  console.log(`effective model: growth weight ${data.model.growth_weight}, maturity ${data.model.maturity_floor}+${data.model.maturity_range}, chain step ${data.model.chain_step}, momentum ${data.model.momentum_strong}/${data.model.momentum_up}/${data.model.momentum_down}/${data.model.momentum_sharp}`);
+  console.log('top 10 by expected value:');
+  for (const t of data.top10) {
     console.log(`  ${t.rank}. ${t.name} — $${t.implied_value_usd.toLocaleString()} (odds ${t.odds_2y.toFixed(3)})`);
   }
   console.log(`gate checks: ${gate.gate_checks.filter((c) => c.ok).length}/${gate.gate_checks.length} pass`);

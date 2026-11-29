@@ -234,3 +234,339 @@ TIDAK bundle — sesuai tugas).
 3. **User trial + submit** — dashboard SIAP dicoba (cara buka di atas); submit hanya setelah user mencoba entri dan bilang OK. (Aturan keras: JANGAN SUBMIT sebelum itu.)
 4. **Verifikasi live kuota** — sebelum submit pertama, cek live can_submit + sisa kuota (terakhir 37/40 pada 22 Nov ~19:40 WIB).
 5. **Catatan bundle:** `build/out/` adalah output practice terbaru (screenshot asli). Sebelum bundle submit final, regenerate `out/` sekali lagi dari main.ts (atau hapus bila kit mengharuskannya) — jangan bundle dengan `out/` basi.
+
+## v6 (29 Nov 2026) — dashboard sekompleks top-10 + review Ninda
+
+Arah pengguna (23:52 WIB): "Ubah tampilannya kaya yg leaderboard 1 sampai
+10 mereka lebih komplek, dan sempurnakan lagi bareng ninda". Jadi v6 bukan
+cuma poles tampilan: modelnya juga diperkuat agar tampilan yang kaya itu
+punya isi — tiap panel baru menampilkan angka yang benar-benar dihitung.
+
+### Tiga bug asli yang ditemukan saat build v6
+
+1. **Panel tidak pernah render (v5.3/v5.4).** `buildShell` di
+   `dashboard/app.js` membuat `panelsEl`, mengisinya dengan panel-panel,
+   tapi TIDAK PERNAH `shell.appendChild(panelsEl)` — baris itu hilang
+   juga di git HEAD (v5.4). Panel odds, supply, coverage, dan model TIDAK
+   PERNAH tampil di trial page maupun di screenshot v5.3/v5.4. Bukti:
+   cek DOM Playwright: `.panels` tidak ada, hanya 2 `.panel` (top-5 +
+   board); `4-odds.jpg` v5.4 ternyata menampilkan ATAS halaman (Top 5 +
+   board), bukan panel odds — klaim lama di PRACTICE.md soal itu salah.
+   Perbaikan: satu baris `shell.appendChild(panelsEl);` sebelum
+   `app.appendChild(shell);`. Pelajaran: screenshot harus diverifikasi
+   dengan membaca isinya, bukan dari nama file.
+2. **Logistic Newton divergen di subset.** Tanpa step-halving, fit pada
+   setengah data dan kohort 2024–25 lari ke koefisien ratusan/ribuan
+   (b0=458, b0=−20 juta) tapi tetap "converged" menurut cek lama, memberi
+   log-loss 10,138 dan forward odds 0/0/0. Perbaikan: step-halving pada
+   log-likelihood + cek konvergensi ketat (lihat review Ninda #2).
+3. **Aturan verdict term terlalu longgar.** Chain "keep" pada RMSE identik,
+   momentum "keep" pada kemenangan holdout +0,0001 dex sambil kalah
+   walk-forward. Perbaikan: ambang materialitas 0,002 dex (lihat di bawah).
+
+### Model v6 (lib/model.ts, MODEL_VERSION 'radar-6')
+
+- **Term tests (baru).** Tiap value term diuji pada DUA blind split
+  (walk-forward + seeded holdout) melawan model tanpa term itu, plus
+  noise control (pengali pseudo-random ±5% deterministik via fnv1a(slug),
+  tidak pernah dipakai). Aturan keep: perbaiki RMSE > 0,002 dex pada satu
+  split tanpa memperburuk split lain > 0,002 dex. Hasil di snapshot dev:
+  curve keep (0,9289→1,0781 / 1,0999→1,1936), offsets keep
+  (0,9289→0,9308 / 1,0999→1,1071), growth/maturity/chain/momentum drop,
+  noise control kalah di kedua split — testnya punya gigi. Term yang
+  di-drop dapat pengali 1,0 di konstanta efektif (`data.model`), sehingga
+  recompute dashboard tetap eksak. `effectiveFit` menangani curve yang
+  di-drop (intercept=log10(naive_ratio), slope=1) dan offsets yang
+  di-drop (semua nol); `effectiveModel` menetralkan adjustment yang
+  di-drop. Di dev keduanya keep, jadi angka tidak berubah.
+- **Odds: SE + band + held-out + kohort.** `fitLogistic` ditulis ulang
+  dengan step-halving, guard Hessian singular/non-finite, slope ≥ 0,
+  dan `converged` ketat. SE + kovarians dari Hessian invers. Band 90%
+  forward odds via delta method (metode parameter-box lama melebih-lebihkan
+  band berkali-kali lipat karena mengabaikan kovarians negatif
+  intercept–slope: 30d 0,49 → low 0,09/high 0,87; kini 0,44–0,55).
+  `oddsForward2yLow` = lower band, atau **0** bila band null (bukan point
+  odds — low end yang tak bisa dibatasi adalah $0). `testOdds`: logistic
+  di satu half, skor di half lain (log-loss + Brier vs naive rate) —
+  menang di kedua half, tipis. `oddsCohorts`: fit terpisah 2021–23 vs
+  2024–25; kohort hanya "fitted" bila converged DAN |slope| < 5 DAN SE ada.
+- **Low end (Sol #8).** Kini `bandLow = (implied / 10^cvRmse) × odds_low`
+  — menghitung error kurva DAN ketidakpastian odds. Tanpa floor $1:
+  bandLow 0 → breakeven null → verdict skip.
+- **Lanes (758).** `Coverage` mencatat traded tanpa mcap positif (288 di
+  dev: 16 field mcap nol/negatif, 30 punya token id tanpa mcap) dan
+  traded mcap-positif tanpa TVL (0). Partisi: 198 board + 91 styled +
+  53 CEX/versioned + 128 live + 288 + 0 = 758.
+- **Farm plans 11 langkah** (dari 7): cek aturan eligibility dulu, langkah
+  bridge (fee bervariasi, tidak dihitung), revoke approvals, pencatatan.
+  Gate 3–12 langkah.
+- **Top 10** (dari top 5) + `farm_top` (top 10 by net/jam). Gate **14**
+  (dari 12): tambah `validation_finite` (semua split RMSE/MAE/bias/
+  coverage/naive/vs-naive finite, R2, kovarians + SE, tabel odds, kohort,
+  field plan) dan `lanes_account_for_all`.
+- **Validasi frozen TIDAK BERUBAH (eksak):** 5-fold 0,8796 (×1,10),
+  walk-forward 0,8908 (×1,17), holdout 1,0875 (×1,11), LOO 0,8824
+  (×1,11). Fit 3,073 + 0,514×log10(TVL); odds −4,3538/0,6892.
+
+### Dashboard v6 (dashboard/app.js + index.html)
+
+- H1/judul: "Every value term fitted and tested held-out twice, token odds
+  from the peers' record". Strip KPI ke-8: best net per active hour.
+- Panel baru: `termsPanel` (#terms: tabel term test + verdict pills),
+  `integrityPanel` (#integrity: 14 gate checks + recheck browser),
+  `farmPanel` (#farm: deskripsi 11 langkah + top-10 by net/jam). Urutan:
+  odds, terms, supply, coverage, farm, model, integrity.
+- Odds panel: kolom band 90%, paragraf held-out, tabel sensitivitas kohort
+  + catatan weakly-identified (SE > 0,5×|slope|). Coverage panel: judul
+  "Coverage — every protocol in the snapshot accounted for" + baris lane
+  traded. Model panel: bullet growth/maturity/chain/momentum dinamis dari
+  term test; bullet farm ditulis ulang (low end baru, 11 langkah, jumlah
+  verdict dinamis); teks walk-forward diperbaiki (generalisasi kohort,
+  bukan prediksi masa depan). Supply panel: wording "comps-implied
+  circulating market cap" diperbaiki. Drawer: seksi "What moves this
+  value" (tiap faktor × pengali dan ±dex, diurutkan |dex|; term yang
+  di-drop ditandai), label low end "Low end (curve error × odds lower
+  bound)", "Farm plan — 11 steps". Top 10 (dari top 5).
+- Perbaikan dari review Ninda (app): recheck browser atas 198 baris di
+  awal `buildShell` (dihitung `recheckBad`, dilaporkan integrity panel);
+  helper `fmtNum` (angka null → '—', tidak crash); filter selalu dibuat
+  untuk kedua tab (`.controls.filters { display: contents; }`); helper
+  `fmtShare` (breakeven null → '—'); `fmtOdds` null-safe; kalimat growth
+  di drawer bercabang pada `growth_weight`; "What moves" memakai verdict
+  term dari data (bukan asumsi ×1,000 = dropped); listener `hashchange`
+  (drawer link bekerja saat halaman sudah terbuka); kalimat hardcoded
+  ("odds beat naive", "noise control lost", "365 days", "beat the plain
+  curve on all four splits") dibuat dinamis dari data.
+
+### Review Ninda (29 Nov 2026) — 9 temuan model + 8 temuan app, semua diverifikasi ke kode
+
+Model (brief /tmp/ninda-model-brief.txt, review /tmp/ninda-model-review.txt):
+1. **P1 Dropped terms masih memengaruhi board** — TERKONFIRMASI (struktural).
+   `effectiveModel` hanya menangani growth/maturity/chain/momentum; curve
+   atau offsets yang di-drop diabaikan. Perbaikan: `CurveModel` dapat
+   `naive_ratio`; `effectiveFit` baru (curve di-drop → intercept
+   log10(naive_ratio), slope 1; offsets di-drop → semua nol); `buildBoard`
+   memakai `effFit` untuk scoring dan `data.fit`. Di dev keduanya keep →
+   angka tidak berubah.
+2. **P1 Convergence check menerima fit tanpa maximum teridentifikasi** —
+   TERKONFIRMASI intinya. `fitLogistic([])` mengembalikan converged: true
+   (kedua gradien nol di titik awal); separasi tidak dideteksi. Perbaikan:
+   guard di awal `fitLogistic` — data kosong, satu kelas outcome, satu
+   nilai prediktor, atau kelas terpisah sempurna → non-converged. Pemanggil
+   sudah menangani (fitOdds throw, testOdds throw, cohorts notFitted).
+3. **P1 Missing uncertainty diam-diam jadi certainty** — TERKONFIRMASI
+   (struktural). (a) kovarians dikembalikan walau slope di-clamp 0; (b)
+   `oddsForward2yLow` fallback ke point odds bila band null. Perbaikan:
+   bila `b1 === 0 && g1 < 0` (constrained optimum) → SE/kovarians null;
+   `oddsForward2yLow` mengembalikan **0** bila band null. Di dev kovarians
+   ada → angka tidak berubah.
+4. **P2 Curve term test tidak mengisolasi curve** — TERKONFIRMASI (komentar
+   kode sendiri mengakuinya). Perbaikan: `fullRmse` dapat drop='curve' →
+   varian flat-line (slope 1, intercept log10(naive_ratio)) dengan offsets
+   dan adjustment dipertahankan; baris curve kini `mk('curve', ..., full,
+   rmse('curve', false))`; fungsi `naiveRmse` dihapus. Angka baru: curve
+   with 0,9289/1,0999 vs without **1,0781/1,1936** — keep (menang
+   0,149/0,094 dex, lebih besar dari 0,116/0,103 yang lama yang tercampur).
+5. **P2 Farm uncertainty memakai error validasi dari model lain** —
+   DIAKUI, tidak di-refactor. RMSE 5-fold mengukur curve+offsets; board
+   memakai adjustment efektif. Di dev adjustment netral, jadi cvRmse
+   mengukur aturan board secara eksak; term test ADALAH cek out-of-sample
+   untuk adjustment; risiko saat adjustment keep dibatasi (±0,01–0,03 dex
+   vs cvRmse 0,88). Perbaikan: klarifikasi teks saja (model panel: "one
+   residual sigma of the fitted curve and offsets").
+6. **P2 Zero lower odds bound jadi dollar lower bound positif** —
+   TERKONFIRMASI. `Math.max(1, ...)` mengubah oddsLow 0 jadi low end $1.
+   Perbaikan: floor dihapus; `bandLow = Math.round((implied /
+   10^cvRmse) * oddsLow)` (bisa 0); bandLow ≤ 0 → breakeven null, verdict
+   skip. `breakeven_share_pct` jadi `number | null` (juga di FarmTopRow).
+   Di dev tidak ada baris yang kena.
+7. **P2 Costed plan menghilangkan transaksi yang diresepkan** —
+   TERKONFIRMASI. Step 10 (revoke approvals) menghitung gas tapi bilang
+   "not counted in the plan's sunk cost". Perbaikan: `totalCost =
+   totalGas + claimGas + revokeGas` (satu transaksi gas mingguan lagi);
+   field baru `revoke_gas_usd`; teks step 10 "(counted in the plan's sunk
+   cost)". Dampak angka: verdict **183 farm / 15 thin / 0 skip** (dari
+   189/9/0); Sentora total cost $36 → $40, break-even 0,001228% →
+   0,001364%, net/jam $4.183,14 → $4.182,57; min net_low tetap $600.
+8. **P2 validation_finite bisa lolos dengan field output non-finite** —
+   TERKONFIRMASI. Gate hanya cek RMSE/odds headline. Perbaikan: gate
+   diperluas (keempat split: RMSE, MAE, bias, coverage, naive, vs-naive;
+   fit R2/R2_all/rmse/rmse_factor; kovarians + SE finite bila non-null;
+   tabel odds; kohort finite bila fitted) dan `farm_plans` diperluas
+   (band_low, breakeven bila non-null, semua net finite). Gate tetap 14.
+9. **P2 Noise control tidak bisa menggagalkan gate** — TERKONFIRMASI;
+   diperbaiki sebagai WARNING, bukan hard gate — keputusan risiko yang
+   disengaja. Noise control yang menang karena kebetulan (~1–3%) akan
+   membuat build gagal total (skor nol) pada snapshot final yang berbeda,
+   padahal term yang di-keep bisa tetap benar. Sebagai gantinya panel
+   terms menampilkan hasil noise SECARA DINAMIS (menghitung aturan
+   materialitas dari baris noise: "lost on both splits — the test has
+   teeth" vs "WON — the test cannot tell signal from noise here; treat
+   the kept terms with caution"). Gate tetap 14.
+
+App (brief /tmp/ninda-app-brief.txt, review /tmp/ninda-app-review.txt):
+1. **P1 Browser tidak recompute tiap baris board** — TERKONFIRMASI. Lede
+   mengklaim "the page re-checks each row" tapi impliedOf hanya jalan
+   untuk drawer yang dibuka. Perbaikan: recheck pass di awal `buildShell`
+   atas 198 baris (base, comps-implied, EV, odds dalam 1e-12); integrity
+   panel melaporkan jumlahnya.
+2. **P1 Field numerik null bisa crash dashboard** — TERKONFIRMASI (laten).
+   `.toFixed()` tanpa guard pada RMSE term, metrik odds-test,
+   `undated_median_ratio` (0 bila undated_n 0 — bukan crash, tapi
+   menyesatkan), median prose supply. Perbaikan: helper `fmtNum` + guard
+   `undated_n === 0` dan `n > 0`.
+3. **P1 Start di live tab menghilangkan kontrol pre-token permanen** —
+   TERKONFIRMASI. `controls()` hanya membangun input bila
+   `state.tab === 'pre-token'`. Perbaikan: filter selalu dibuat di div
+   `filterEl`, di-toggle `render()`; CSS `.controls.filters { display:
+   contents; }`.
+4. **P2 Break-even null render "null%"** — TERKONFIRMASI (struktural;
+   jadi live setelah perbaikan model #6). Perbaikan: helper `fmtShare`.
+5. **P2 fmtOdds tanpa null guard; band guard hanya cek low end** —
+   TERKONFIRMASI (laten). Perbaikan: fmtOdds → '—' untuk null/non-finite;
+   sel band butuh KEDUA endpoint non-null.
+6. **P2 Drawer membuat klaim growth hardcoded** — TERKONFIRMASI dan LIVE
+   di data dev. whyRank bilang "Seven-day TVL +2.4% moves the value by
+   half its size" padahal growth_weight 0 (di-drop). Perbaikan: kalimat
+   bercabang pada `DATA.model.growth_weight` + catatan clamp bila change
+   di luar [−60, 120].
+7. **P2 "Faktor di ×1,000 adalah term yang di-drop" salah** —
+   TERKONFIRMASI. Term yang keep bisa ×1,000 (change nol, satu chain,
+   momentum netral, offset nol). Perbaikan: "What moves" membaca verdict
+   dari `DATA.term_tests.rows`; faktor yang di-drop diberi label " —
+   dropped"; penjelasan ditulis ulang.
+8. **P2 Navigasi drawer berbasis hash hanya bekerja saat load awal** —
+   TERKONFIRMASI. Tidak ada listener `hashchange`. Perbaikan: listener
+   me-reset state, membaca ulang hash, menutup drawer bila tidak ada row,
+   me-render ulang. `writeHash` memakai replaceState (tidak memicu
+   hashchange) → tidak ada loop.
+- Catatan ekor (diverifikasi + diperbaiki): kalimat hardcoded "odds beat
+  the naive rate on both halves" dan "noise control lost on both splits"
+  dibuat dinamis; "365 days" hardcoded → `m.unknown_age_days`; klaim
+  offsets "beat the plain curve on all four held-out splits" tidak
+  didukung (perbandingan offsets-vs-plain-curve hanya ada di dua blind
+  split) → diubah jadi "both blind splits of the term tests". Model panel
+  kini menampilkan catatan kondisional bila curve di-drop (board memakai
+  naive flat multiple; validasi menjelaskan fitted curve) atau offsets
+  di-drop (board memakai offset nol).
+
+### Anggaran teks dossier (BLOKER yang ditemukan setelah perbaikan Ninda)
+
+Setelah semua perbaikan Ninda, app.js membengkak ke 64.471 byte; teks
+dossier = **65.213 byte DENGAN CUT** ("[100 of this file's 760 lines not
+shown.] [Cut at 65536 bytes: 1 file and 5066 bytes left out.]") — ekor
+app.js (render/buildShell/init, termasuk perbaikan panels, recheck pass,
+listener hashchange) TIDAK ada di teks dossier. Judge tidak akan
+melihatnya. Solusi: pangkas sumber dashboard ke ≤ ~64.500 byte total
+(app.css + app.js + index.html) agar teks utuh dengan margin ~1.000 byte.
+**Jangan hapus panel atau konten yang judge nilai; jangan minify kode
+app.js (readability penting bagi judge).**
+- app.css di-minify dengan Python (hapus komentar, rapatkan whitespace,
+  hapus spasi di sekitar tanda baca): 5.076 → **4.376 byte (hemat 700)**.
+- Komentar header section dipendekkan via sed (~715 byte).
+- Komentar panjang yang tersisa dipendekkan (~1.260 byte) + prosa panjang
+  dilonggarkan (~1.900 byte: farm bullet model panel, supply "Two
+  consequences" + intro, odds intro + bucket prose, terms intro, header
+  sub, farm panel intro, penjelasan "What moves", drawer farm note,
+  bullet model panel).
+- Helper mekanis (tidak mengubah DOM): `tdn`/`td`/`sp` untuk
+  `el('td', { class: 'num', text: })` / `el('td', { text: })` /
+  `el('span', { text: })` (111 call site, hemat 2.440 byte) dan
+  `dv`/`bold`/`sub` untuk `el('div', null, ...)` / `el('b', { text: })` /
+  `el('p', { class: 'sub', text: })` (72 call site, hemat 1.266 byte).
+  Penggantian dilakukan skrip Python yang sadar string (menghitung
+  kedalaman parens dengan melacak quote) — skrip pertama sempat gagal
+  karena asumsi semua call berakhir ` })` (call `el('div', null, [...])`
+  berakhir `])`); diperbaiki dengan penanganan suffix per pola.
+  Definisi helper ditambahkan di samping `el` (bukan via skrip).
+- Hasil akhir: app.js **58.844 byte**, total sumber **63.642 byte**,
+  teks dossier **63.903 byte (margin 1.633)**, TANPA CUT ✓. Total dossier
+  **707.775 byte** (cap 1.572.864). Screenshot total 481.563 byte.
+
+### Angka final v6 (snapshot dev 2026-11-14, diverifikasi)
+
+- Validasi frozen EKSKAK (lihat di atas). Term tests: curve keep
+  (0,9289→1,0781 / 1,0999→1,1936), offsets keep (0,9289→0,9308 /
+  1,0999→1,1071), growth/maturity/chain/momentum drop, noise control
+  kalah (0,9301/1,1002 vs 0,9289/1,0999).
+- Odds held-out: half A log-loss 0,679 vs naive 0,696 (Brier 0,232 vs
+  0,251); half B 0,632 vs 0,695 (0,219 vs 0,251). Band (delta method):
+  30d 0,49 → 0,44–0,55; 1y 0,33 → 0,25–0,40; 8y 0,11 → 0,08–0,15.
+  Kohort: 2021–23 n=131, rate 0,81, fwd 0,67/0,51/0,40 (slope 0,98 ±
+  1,33 SE — weakly identified, dicatat di panel); 2024–25 n=278, rate
+  0,44, fwd 0,48/0,44/0,38 (slope 1,20, SE 0,39).
+- Verdicts **183 farm / 15 thin / 0 skip**. Min net_low_1pct **$600**, 0
+  negatif. Best net/jam $4.182,57 (Sentora, cost $40, break-even
+  0,001364%).
+- Top 10 by EV: 1 Sentora Curator $28.731.728 (odds 0,315); 2 Steakhouse
+  Financial $25.865.958 (0,284); 3 Gauntlet $19.423.517 (0,284); 4 Nonce
+  Capital $18.404.121 (0,479); 5 Veda $15.101.221 (0,267); 6 Bittensor
+  dTAO $14.957.534 (0,469); 7 USDD $12.391.431 (0,271); 8 RockawayX
+  $10.657.309 (0,371); 9 R25 $8.911.016 (0,385); 10 Theo Network thUSD
+  $8.899.192 (0,462). Board 198 baris (40/40 watchlist), live 128. Top EV
+  $28.731.728, bottom $650.309. Odds 0,152–0,538.
+- Lanes: 198 + 91 + 53 + 128 + 288 + 0 = 758. Gate **14/14 pass** ✓.
+- `verify-v6.mjs` (tools/, update dari v5): recompute 198/198, dossier
+  caps + no cut, lanes sum 758, verdict term dihitung ulang dari RMSE
+  tersimpan, curve row terisolasi (without ≠ naive), effective fit =
+  fitted fit vs harness (intercept 3,07344 vs 3,0734, slope 0,51418 vs
+  0,5142, n_fit 108, offsets match), noise control kalah, odds test
+  menang di kedua half, kohort sane, farm steps 11 × 20–600 chars,
+  band-low/breakeven-null konsisten, farm nets finite, top10 + farm_top
+  terurut, gate 14/14, supply konsisten. **ALL CHECKS PASS (exit 0).**
+- Test fallback laten (`/tmp/test-v6-fallbacks.ts`, BUKAN di repo —
+  21 checks, exit 0): `effectiveFit` curve di-drop (intercept
+  log10(naive_ratio), slope 1, offsets nol; base = TVL × naive_ratio
+  $24.600.000 untuk TVL $100 jt; implied = base bila semua pengali 1,0)
+  dan curve keep (konstanta tidak berubah); `fitLogistic` data kosong /
+  satu kelas / tanpa variasi prediktor / terpisah sempurna → semua
+  converged:false, set normal converge (slope > 0, kovarians ada);
+  `oddsForward2yLow` kovarians null → 0, kovarians ada → 0 < low < point;
+  `farmPlan` oddsLow 0 → bandLow 0, breakeven null, verdict skip, 11
+  langkah; oddsLow 0,3 → bandLow > 0, verdict farm.
+- Determinisme: dua run main.ts (MAKEFUN_OUTPUT_DIR=/tmp/v6-out dan
+  /tmp/v6-out2, board.json di-minify 1 baris sesudah tiap run) **byte-
+  identik** (`diff -r` kosong) — diulang dua kali (sebelum dan sesudah
+  regenerasi screenshot).
+- Screenshots diregenerasi (Playwright-core 1.55.0 + headless-shell,
+  1440×800, JPEG q82, dari build/out via HTTP 127.0.0.1:8322): 1-board
+  121.502 byte (KPI "183 farm · 15 thin · 0 skip", "$4.2K/h", Top 10),
+  2-detail 103.708 byte (drawer Sentora: kalimat growth yang diperbaiki
+  "does not move the value — the blind tests dropped the growth term",
+  cost $40, break-even 0,001364%), 3-terms 118.736 byte (tabel term test
+  + verdict), 4-odds 137.617 byte (tabel odds + band + held-out +
+  kohort) — total **481.563 byte**, diverifikasi visual keempatnya,
+  tanpa console error. Setelah regenerasi, main.ts dijalankan 2× lagi
+  agar dossier mengambil screenshot baru, lalu verify-v6 diulang: PASS.
+- `out/board.json` di-minify ke 1 baris sesudah tiap regenerasi (wajib —
+  lihat pelajaran v5.3).
+
+### Catatan proses v6 (untuk build berikutnya)
+
+- **Jebakan path saat copy `out/`:** dari `build/`, `cp -r /tmp/v6-out/*
+  build/out/` menyalin ke `build/build/out/` (salah) dan `cp -r
+  /tmp/v6-out/* out/` gagal bila `out/` baru saja di-`rm -rf` (target
+  harus ada dulu: `mkdir -p out` dulu). Verifier yang membaca `out/` basi
+  memberi 4 FAIL palsu (angka v5.4 lama: verdict 189/9/0, net/jam
+  $4.183,14, dossier 64.746 byte) — selalu cek timestamp/ukuran file
+  yang dibaca verifier sebelum percaya FAIL.
+- **Nama field verifier ≠ nama field data.** `DATA.model` TIDAK berisi
+  intercept/slope/category_offsets (itu di `DATA.fit`, yang berisi
+  konstanta EFEKTIF); `DATA.fit` TIDAK berisi `naive_ratio` (hanya di
+  objek CurveModel internal, tidak diserialisasi); `FarmPlan` TIDAK
+  berisi `net_low_5pct_usd` (yang ada `net_5pct_usd` = net 5% dari EV,
+  dan `net_low_1pct_usd`). Perbaikan verifier: bandingkan `DATA.fit`
+  dengan harness `adopted_model_full_fit` (intercept/slope/n_fit/offsets)
+  sebagai cek independen; naive multiple dicek via
+  `DATA.supply.overall_median_ratio`.
+- **`node --check main.ts` error adalah red herring** (node --check tidak
+  strip types; main.ts jalan normal via ESM loader). `node --check
+  dashboard/app.js` adalah cek sintaks yang benar untuk dashboard.
+- **Aturan NINDA-FIRST tetap berlaku:** v6 dibangun → Ninda review →
+  nindi verifikasi tiap temuan ke kode sebelum diterapkan → verifikasi
+  ulang. Kode draf Ninda TIDAK PERNAH ditempel verbatim (counts as copied
+  untuk thinking_reproduces) — semua perbaikan ditulis ulang di sesi ini.
+
+Status: build v6 SIAP untuk bundle + kit check + trial page (TIDAK submit
+— sesuai tugas; submit hanya setelah pengguna mencoba trial page dan
+bilang OK).

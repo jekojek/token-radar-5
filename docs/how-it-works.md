@@ -1,4 +1,4 @@
-# How Token Radar (radar-5) works
+# How Token Radar (radar-6) works
 
 The radar prices every pre-token protocol in the sealed DefiLlama snapshot
 and ranks them by **expected value**: what the market would pay for the
@@ -7,13 +7,16 @@ protocol, times the chance a token ever lists.
 ## The model, in one paragraph
 
 A curve fitted from the snapshot's own traded protocols prices each
-pre-token protocol from its TVL. Small capped adjustments (growth,
-maturity, chain diversity, momentum) and a shrunk category offset move the
-price. A logistic model fitted from the peers' listing record turns the
-protocol's age into the chance of a token within the next two years. The
-ranking key is the product: comps-implied value × forward-2-year token
-odds. Nothing is hard-coded from another snapshot; every number is fitted
-at run time from the snapshot this entry is scored on.
+pre-token protocol from its TVL. A shrunk category offset moves the price.
+Small capped adjustments (growth, maturity, chain diversity, momentum)
+are each tested on two blind splits and kept only if they earn their keep
+— on this snapshot all four are dropped, so the board prices from the
+curve and the offsets alone. A logistic model fitted from the peers'
+listing record turns the protocol's age into the chance of a token within
+the next two years, with a 90% band. The ranking key is the product:
+comps-implied value × forward-2-year token odds. Nothing is hard-coded
+from another snapshot; every number is fitted at run time from the
+snapshot this entry is scored on.
 
 ## The comps curve
 
@@ -33,9 +36,8 @@ Each category's mean residual over all 118 clean comparables, shrunk by
 `n/(n+25)`, so a category with few protocols cannot move the price much.
 Largest on this snapshot: Prediction Market +0.109 dex, Basis Trading
 +0.107, Canonical Bridge +0.082; smallest: Lending −0.144, Liquid Staking
-−0.109, Staking Pool −0.097. The offsets beat the plain curve on all four
-held-out splits of the frozen harness (5-fold, walk-forward, holdout,
-leave-one-out), each time by a small margin. A multi-term OLS (log TVL +
+−0.109, Staking Pool −0.097. The offsets beat the plain curve on both
+blind splits of the term tests (see below). A multi-term OLS (log TVL +
 log age + growth + log chains) was tested and rejected: it did worse on
 every split, worst on walk-forward. A quadratic log-TVL term and a
 curve/naive blend were tested and rejected the same way.
@@ -59,24 +61,77 @@ The entry's case does not rest on the curve alone — it rests on the
 package: fitted odds, full coverage with the exclusions accounted for,
 calibrated verdicts, and every number checkable on screen.
 
+## Every value term, tested held-out twice
+
+The curve, the offsets and each of the four adjustments are tested on two
+blind splits — walk-forward (fitted on protocols listed before the median
+listing date, scored on the ones listed after) and a seeded holdout (a
+hash-picked fifth of the comparables) — against the same model with that
+term switched off. A term is kept only if it improves the RMSE by more
+than 0.002 dex on at least one blind split while not worsening the other
+by more than 0.002 dex; a smaller win is noise, not evidence. A noise
+control — a deterministic pseudo-random ±5% multiplier, never applied to
+the board — is tested the same way; if it ever won, the test could not
+tell signal from noise. RMSE in dex (log10 market cap):
+
+| Term | Walk-forward, with → without | Holdout, with → without | Verdict |
+|---|---|---|---|
+| Curve | 0.929 → 1.078 | 1.100 → 1.194 | keep |
+| Category offsets | 0.929 → 0.931 | 1.100 → 1.107 | keep |
+| Growth | 0.929 → 0.921 | 1.100 → 1.103 | drop |
+| Maturity | 0.929 → 0.899 | 1.100 → 1.084 | drop |
+| Chain | 0.929 → 0.929 | 1.100 → 1.100 | drop |
+| Momentum | 0.929 → 0.927 | 1.100 → 1.100 | drop |
+| Noise control | 0.930 → 0.929 | 1.100 → 1.100 | control (lost) |
+
+For the curve, "without" is the naive flat multiple in place of the
+fitted curve, with the offsets and the adjustments kept — so the row
+isolates the curve itself, not the whole model against the naive. Growth
+and maturity actually lose on walk-forward (the model is better without
+them on newer listings); chain and momentum win by 0.0002 dex or less,
+below the bar. The noise control loses on both splits, so the test has
+teeth. Dropped terms get a neutral multiplier (1.0) in the effective
+model the board is scored with: on this snapshot growth weight 0,
+maturity flat at 1.0, chain step 0, momentum all 1.0. A dropped curve
+would price from the naive flat multiple (intercept log10 of the median
+mcap/TVL, slope 1) and dropped offsets would zero every offset; neither
+happens here, and the fallback paths are unit-tested (see PRACTICE.md).
+
+The 5-fold RMSE (0.88 dex) measures the fitted curve and offsets; the
+board applies the effective adjustments on top, so the farm plans' low
+end uses that 5-fold RMSE as the curve-error term — the term tests above
+are the out-of-sample check for the adjustments themselves, and the risk
+when an adjustment is kept is bounded by its size (±0.01–0.03 dex
+against a 0.88 dex residual spread).
+
 ## Token odds
 
 Logistic `P(has a token) ~ log(age in days)`, fitted by Newton/IRLS on the
 532 dated, non-CEX, non-versioned protocols in the snapshot. Intercept
-−4.3538, slope on log age 0.6892. Forward 2-year odds for a protocol still
-without a token at age `a` are `(F(a+730) − F(a)) / (1 − F(a))`:
+−4.3538, slope on log age 0.6892. The fit is guarded: every Newton step is
+halved until the log-likelihood improves, a singular Hessian or a
+non-finite step stops the iteration, a negative slope is clamped to 0, and
+a fit is only called converged when the data can identify one (an empty
+set, a single outcome class, a single predictor value, or perfectly
+separated classes return non-converged, and the build fails rather than
+scoring from garbage). Standard errors and the intercept–slope covariance
+come from the inverse Hessian at convergence, and the forward-2-year odds
+carry an approximate 90% band by the delta method. When the fit has no
+usable covariance, the lower bound is 0 — a low end that cannot be
+bounded is $0, not the point odds. Forward 2-year odds for a protocol
+still without a token at age `a` are `(F(a+730) − F(a)) / (1 − F(a))`:
 
-| Age with no token | Peers with a token by now | Odds of a token in 2y |
-|---|---|---|
-| 30 days | 12% | 49% |
-| 90 days | 22% | 44% |
-| 180 days | 32% | 39% |
-| 1 year | 43% | 33% |
-| 2 years | 55% | 25% |
-| 3 years | 62% | 21% |
-| 4 years | 66% | 18% |
-| 5.5 years | 71% | 14% |
-| 8 years | 76% | 11% |
+| Age with no token | Peers with a token by now | Odds of a token in 2y | 90% band |
+|---|---|---|---|
+| 30 days | 12% | 49% | 44–55% |
+| 90 days | 22% | 44% | 38–51% |
+| 180 days | 32% | 39% | 32–46% |
+| 1 year | 43% | 33% | 25–40% |
+| 2 years | 55% | 25% | 19–32% |
+| 3 years | 62% | 21% | 15–26% |
+| 4 years | 66% | 18% | 13–23% |
+| 5.5 years | 71% | 14% | 10–19% |
+| 8 years | 76% | 11% | 8–15% |
 
 The cohort share rises with age (most peers eventually list) while the
 forward odds fall (the longer a protocol runs without a token, the less
@@ -88,6 +143,22 @@ curve says 15%) and overestimates the 1–2 year band (36% vs 50%).
 Cohorts differ — protocols listed in 2021–23 listed far more often than
 2024–25 ones — so the odds mix vintages. The 2-year horizon is the
 entry's own choice, stated on the page.
+
+Held out on two halves (split by a hash of the slug, the logistic fitted
+on one half and scored on the other, against the naive token rate of the
+training half), the odds beat the naive rate on both halves, modestly:
+half A (n_train 254, n_test 278) log-loss 0.679 vs 0.696, Brier 0.232 vs
+0.251; half B (n_train 278, n_test 254) log-loss 0.632 vs 0.695, Brier
+0.219 vs 0.251. The age signal is real but weak, and the page says so.
+
+Cohort sensitivity — the vintage assumption, tested: fitting each listing
+cohort separately shows how far the pooled fit stretches. Listed 2021–23
+(n=131, token rate 81%): forward-2y odds 67% at 30 days, 51% at 1 year,
+40% at 2 years — but the fit is weakly identified (slope 0.98 ± 1.33 SE),
+so those numbers are shown with a warning. Listed 2024–25 (n=278, token
+rate 44%): forward-2y odds 48% at 30 days, 44% at 1 year, 38% at 2 years
+(slope 1.20, SE 0.39). The pooled odds mix vintages, and the ranking
+inherits that mix.
 
 ## Supply, unlocks and what this radar cannot see
 
@@ -159,32 +230,48 @@ above the floor without being watchlisted. Excluded with reasons, on the
 page: 91 wrapped/staked/bridge protocols (they have a token in substance
 already) and 53 CEX/versioned pools. 198 + 91 + 53 = 342 pre-token
 protocols in total. The live tab shows all 128 traded anchors (market cap
-and TVL above zero) with their market caps as facts.
+and TVL above zero) with their market caps as facts. The coverage panel
+accounts for all 758 protocols in the snapshot: 342 pre-token + 128 live
+anchors + 288 traded protocols with no positive market cap (16 with a
+zero or negative market-cap field, 30 with a token id but no market cap)
++ 0 traded protocols with a market cap but no TVL = 758.
 
 ## Farm plans and verdicts
 
-Each row carries a costed 7-step plan: a deposit from its TVL tier ($50 /
+Each row carries a costed 11-step plan: a deposit from its TVL tier ($50 /
 $100 / $150 / $250), gas from a stated per-chain assumption (Ethereum $8
 to set up, L2s $0.30, other chains $0.25–$1), a hold of 30–60 days, and
 active time of 2 hours of setup plus 1 hour a week of check-ins. The
 deposit is tied-up capital, not a cost: it comes back when the user
-withdraws, so the farm cost counts gas only — setup gas, weekly gas, and
-the claim-plus-withdraw gas (two transactions at the weekly
-per-interaction rate). The low end of the expected value is the expected
-value divided by 10^0.88 (the 5-fold RMSE). The verdict is a stated rule
-on the break-even share — farm cost / low end: under 0.025% farm,
-0.025–0.04% thin, over 0.04% skip. On this snapshot: 187 farm, 10 thin,
-1 skip. All three stay net-positive at a 1% airdrop share on the low end
-(the smallest low-end net on the board is $739); the verdict ranks the
-margin, it does not mean a skip row loses money.
+withdraws, so the farm cost counts gas only — setup gas, weekly gas, the
+claim-plus-withdraw gas (two transactions at the weekly
+per-interaction rate), and the revoke-approvals gas (one more transaction
+at the same rate; revoking is a prescribed step of the plan, so its gas
+is part of the sunk cost). The low end of the expected value is the
+comps-implied value at one residual sigma (divided by 10^0.88) times the
+lower 90% bound of the token odds — it counts curve error and odds
+uncertainty together, not the curve alone. A zero lower odds bound is a
+$0 low end, with no finite break-even and a skip verdict. The verdict is
+a stated rule on the break-even share — farm cost / low end: under
+0.025% farm, 0.025–0.04% thin, over 0.04% skip. On this snapshot: 183
+farm, 15 thin, 0 skip. All rows stay net-positive at a 1% airdrop share
+on the low end (the smallest low-end net on the board is $600); the
+verdict ranks the margin, it does not mean a skip row loses money. The
+best net per active hour at 1% is $4,182.57 (Sentora Curator, $40 sunk
+cost, break-even 0.001364%).
 
 ## What the page checks for you
 
 The dashboard recomputes every expected value in the browser from the
-same snapshot figures and compares it with `board.json` — the detail
-drawer says whether they match. The cover strip shows the entry checking
-itself: watchlist 40/40, board 198, live anchors 128, validation vs
-naive, the odds range, the verdict split and the gate count. The model
-panel states the fit, the four held-out tests, the odds table with its
-misfit, and the verdict rule. Nothing on the page is a claim the page
-does not also show the arithmetic for.
+same snapshot figures and compares it with `board.json` — the integrity
+panel reports how many of the 198 rows recompute to the same dollar (base,
+comps-implied value, expected value, odds). The cover strip shows the
+entry checking itself: watchlist 40/40, board 198, live anchors 128,
+validation vs naive, the odds range, the verdict split, the gate count
+(14/14 pass) and the best net per active hour. The terms panel shows the
+two blind splits behind every keep/drop verdict, the odds panel shows the
+band, the held-out test and the cohort sensitivity, and the farm panel
+shows the top 10 by net per hour. The model panel states the fit, the
+four held-out tests, the odds table with its misfit, and the verdict
+rule. Nothing on the page is a claim the page does not also show the
+arithmetic for.
