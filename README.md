@@ -1,4 +1,4 @@
-# Token Radar — radar-7
+# Token Radar — radar-8
 
 [![make.fun](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01) [![rank](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/rank.svg)](https://make.fun/bounty/token-radar-01) [![reward](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/reward.svg)](https://make.fun/bounty/token-radar-01)
 
@@ -29,12 +29,12 @@ Node 22 or later, standard library only. No network: the dashboard reads
 `out/data.js`, which `main.ts` writes from the same board. Run it twice and
 the output is byte-identical.
 
-## Model (radar-7)
+## Model (radar-8)
 
 - Comps curve, fitted at run time from the snapshot's own traded protocols:
   log10(market cap) = 3.073 + 0.514 x log10(TVL), on 108 comparables after
   trimming 10 outliers, R-squared 0.27 (0.20 on all 118 clean comparables),
-  residual spread 0.66 dex. The value model is UNCHANGED from radar-6 —
+  residual spread 0.66 dex. The value model is UNCHANGED from radar-7 —
   the frozen validation is identical, and no value candidate tested since
   beat it on the frozen splits (two-week mean TVL ties the RMSE but loses
   the typical miss on every split; seasoning is much worse everywhere).
@@ -51,9 +51,14 @@ the output is byte-identical.
   growth, maturity, chain and momentum drop (each loses on at least one
   split, or wins by less than the 0.002 dex bar); the noise control loses
   on both splits (0.930 → 0.929, 1.100 → 1.100), so the test has teeth.
-  Dropped terms get a neutral multiplier (1.0) in the effective model the
-  board is scored with — on this snapshot the board prices from the curve
-  and the offsets only, and the dashboard shows the test.
+  A second control — each protocol priced with ANOTHER protocol's
+  category offset (partner 53 rows down, fixed) — also loses on both
+  splits (0.933 → 0.929, 1.116 → 1.100). Dropped terms get a neutral
+  multiplier (1.0) in the effective model the board is scored with — on
+  this snapshot the board prices from the curve and the offsets only, and
+  the dashboard shows the test. Four extra walk-forward cutoffs
+  (2023-06-01, 2024-01-01, 2024-06-01, 2025-01-01) all beat the naive
+  baseline (RMSE 0.857/0.875/0.914/0.974 vs naive 0.981/1.014/1.062/1.139).
 - Category offsets, shrunk n/(n+25): each category's mean residual over all
   118 clean comparables. Largest: Prediction Market +0.109 dex, Basis
   Trading +0.107; smallest: Lending −0.144, Liquid Staking −0.109. The
@@ -67,29 +72,41 @@ the output is byte-identical.
   multiple is real but modest, and the dashboard says so.
 - Token odds, fitted from the snapshot: a multi-predictor logistic
   P(has a token) ~ ln(1+years listed) + ln(TVL/$100M) + 7-day growth +
-  category token share (shrunk toward the base rate with 50
-  pseudo-observations), beta [−6.814, 1.549, 0.170, −1.835, 10.679], on
-  532 dated protocols, with standard errors from the Hessian and a 90%
-  band by the delta method. Forward-2-year odds fall with age: 41% at 30
-  days old (band 35–47%), 39% at 1 year, 24% at 8 years. Protocols with
-  no listing date take the odds at the median pre-token age (486 days →
-  39%). The term set is tested on two frozen splits — leave-one-out and
+  2024+ listing cohort dummy + category token share (shrunk toward the
+  base rate with 50 pseudo-observations), fitted standardised with a
+  ridge (λ=20) on the slopes, intercept unpenalised; beta [−4.033, 0.794,
+  0.151, −1.489, −0.933, 8.077], on 532 dated protocols, with standard
+  errors from the unpenalised Hessian and a 90% band by the delta method.
+  Forward-2-year odds at the median features: 25% at 30 days, 24% at 90
+  days, 23% at 180 days, 21% at 1 year, 18% at 2 years, 21% at 3 years —
+  NOT monotonic: the 2024+ cohort dummy steps the odds up at the 2y→3y
+  boundary, and the dashboard says so in one honest sentence — 19% at 4
+  years, 16% at 5.5 years, 12% at 8 years. Protocols with no listing
+  date take the odds at the median pre-token age (486 days → 20%). The
+  term set is tested on two frozen splits — leave-one-out and
   walk-forward (median listing date) — against the naive token rate of
   each training set, with the category share recomputed from the training
   rows of each split so no test outcome leaks into a test row's features:
-  LOO log-loss 0.611 vs naive 0.695 (Brier 0.211 vs 0.251); walk-forward
-  0.746 vs 0.847 (0.242 vs 0.324). The 20-pseudo shrink loses on the LOO
-  Brier (0.615/0.213), so 50 is shipped. Cohorts differ: 2021–23
-  listings tokenised at 81% (n=131) vs 2024–25 at 44% (n=278); the
-  pooled odds mix vintages, and the dashboard says so. A cure model for
-  protocols that never tokenise was tested and failed both halves, so no
-  ever-odds is claimed.
+  LOO log-loss 0.596 vs naive 0.695 (Brier 0.205 vs 0.251); walk-forward
+  0.618 vs 0.847 (0.215 vs 0.324). The ladder has 8 rows and is judged
+  at FULL precision (the published figures are rounded to three
+  decimals): r2 (+ log TVL) is DROP — its walk-forward log-loss worsens
+  by 0.0054, just over the 0.005 allowance, though the rounded figures
+  read +0.005 exactly. The 20-pseudo shrink loses on the LOO Brier
+  (0.598/0.206), so 50 is shipped; the hash-noise control also drops.
+  Cohorts differ: 2021–23 listings tokenised at 81% (n=131) vs 2024–25
+  at 44% (n=278); the pooled odds mix vintages, and the dashboard says
+  so. A cure model for protocols that never tokenise was tested and
+  failed both halves, so no ever-odds is claimed.
 - Ranking: expected value = comps-implied value × forward-2y odds.
-  Board 198 rows, expected value $0.21M–$22.79M. Top: Steakhouse
-  Financial $22.8M, Veda $22.3M, Sentora Curator $21.5M, USDD $20.0M,
-  Bittensor dTAO $18.3M, Gauntlet $14.8M, BitFi Basis $13.8M, OnRe
-  $13.1M, Defi Saver Asset Management $12.7M, Polymarket International
-  $11.0M.
+  Board 198 rows, expected value $0.16M–$12.51M. Top: Sentora Curator
+  $12.51M, Steakhouse Financial $12.45M, Veda $11.36M, Bittensor dTAO
+  $11.07M, USDD $10.28M, Gauntlet $8.19M, BitFi Basis $7.12M, OnRe
+  $6.81M, Defi Saver Asset Management $6.74M, Polymarket International
+  $6.19M. Median forward-2y odds fell 0.374 → 0.195 under the new odds
+  model, so the whole board reads much smaller than radar-7 — an
+  accepted consequence of the better odds fit, not a change in the farm
+  economics (which are frozen).
 - Supply & unlocks, as far as the snapshot can speak: the market-cap/TVL
   multiple by listing-age cohort (log-log slope −0.120 dex per dex of
   age, n=87) and the median multiple by category, plus an honest table of
@@ -110,13 +127,17 @@ the output is byte-identical.
   launches. Net = modelled drop − sunk cost, judged against a 4% T-bill
   on the same deposit over the 84-day hold. Verdict: farm iff net beats
   the T-bill AND pays at least $25 an hour; marginal iff net is positive;
-  skip otherwise — 38 farm, 122 marginal, 38 skip on this snapshot. Best
-  net per hour $47.07 (BounceBit Prime, $10,000 ticket, 7% pool). The
-  dashboard lets the reader re-price every plan at a $1K/$3K/$10K/$25K
-  ticket and a 3.5%/7%/14% drop share through the same model.js function
-  that priced the board, and shows the no-token downside in the detail
-  view: the deposit comes back, the loss is the gas plus the T-bill it
-  would have earned. Each plan is 11 steps.
+  skip otherwise — 0 farm, 140 marginal, 58 skip on this snapshot. Best
+  net per hour $24.36 (Tessera V, $10,000 ticket, 7% pool — $0.64 under
+  the $25/h bar, so the best farm in the book is MARGINAL, honestly
+  shown). The dashboard lets the reader re-price every plan at a
+  $1K/$3K/$10K/$25K ticket and a 3.5%/7%/14% drop share through the same
+  model.js function that priced the board, and shows the no-token
+  downside in the detail view: the deposit comes back, the loss is the
+  gas plus the T-bill it would have earned. Each plan is 11 steps,
+  dated from the snapshot: rules and wallet 14 Nov 2026, deposit 15 Nov
+  2026, weekly check-ins first 21 Nov 2026 and last 6 Feb 2027, hold
+  until 7 Feb 2027 (84 days from the deposit).
 - Coverage, accounted for on the page: all 758 protocols in the snapshot
   — 198 board + 91 wrapped/staked/bridge + 53 CEX/versioned = 342
   pre-token protocols, plus 128 live anchors and 288 traded protocols
@@ -139,7 +160,7 @@ The dashboard states the model in plain language: it is a model, not a promise.
 
 - `main.ts` — entrypoint: reads the snapshot, scores the board, writes
   `board.json`, `data.js`, the dashboard, the screenshots and `dossier.json`.
-- `lib/model.ts` — the radar-7 model, frozen-split validation, term tests,
+- `lib/model.ts` — the radar-8 model, frozen-split validation, term tests,
   multi-predictor token odds with band and held-out test, supply analysis,
   pro-rata costed farm plans and board validation (19 gate checks).
 - `dashboard/` — the static radar page (index.html, app.css, app.js) plus
@@ -151,7 +172,62 @@ The dashboard states the model in plain language: it is a model, not a promise.
   verdicts, with the numbers.
 - `vendor/makefun-board.ts` — the vendored make.fun dossier library.
 
-## Review (2026-11-30)
+## Review (2026-11-30, radar-8)
+
+- **Ninda model review** (Sol via Codex, 8 findings, all verified against
+  the code): 6 confirmed and fixed — (1) the odds ladder judged ROUNDED
+  3-decimal scores, which flipped a verdict at the boundary: r2 (+ log
+  TVL) is DROP at full precision (walk-forward log-loss +0.005415, over
+  the 0.005 allowance) though the rounded figures read +0.005 exactly;
+  the ladder now judges full-precision scores and rounds only for
+  display; (2) the live checks never compared the recomputed lower odds
+  bound with the stored one while the drawer re-prices from the stored
+  value — the odds check now covers both; (3) a farm step read as if the
+  deposit stayed in until the claim opened, contradicting the 84-day
+  capital charge — reworded: withdrawal happens at the 7 Feb 2027 hold
+  end, claiming does not need the deposit to stay in; (4) the farm
+  verdict compared ROUNDED net/hour and T-bill, so a net just below the
+  $25/h bar could round up to FARM — the verdict now compares unrounded
+  values; (5) the fit clamped age to ≥1 day while browser scoring
+  allowed 0 — `ageDays` now floors at 1 day everywhere (no protocol in
+  this snapshot is younger than 2 days, so no number changed); (6)
+  entering the Farm tab kept a previous sort while the count claimed
+  "sorted by net/hour", and the rank header looked dead — entering Farm
+  now sets an explicit net/hour-desc sort and the label follows the real
+  sort; (7) `main.ts` copied screenshots without validating them, so
+  stale shots could ship with a fresh board — the output screenshots
+  directory is now wiped and the four expected shots are required;
+  (8) snapshot-keyed dictionaries (`byCat`, `offsets`, `catShare`) were
+  plain `{}` objects, so a category named `constructor` would corrupt
+  the counts — all nine sites now use `Object.create(null)`. Two
+  findings were WRONG and not applied: the "dossier byte cap uses
+  `.length`" claim (buildDossier returns a Uint8Array, so `.length` IS
+  bytes) and the "first weekly check is six days after deposit" claim
+  (the plan never promises "a week after deposit" — the checks sit on a
+  day-7/14/…/84 grid from the snapshot, stated explicitly in the step).
+  The Newton-stall note is covered by existing checks (`fitOdds` and
+  `scoreOddsSet` throw when a fit does not converge). Sensitivity
+  generation was not in the review bundle; re-checked in-session — the
+  cohort dummy correctly stays the protocol's own when ageing six
+  months (only the odds table reads the dummy from the age).
+- **Verification**: 19/19 gates pass; `verify-v8.mjs` 134 CHECKS, 0
+  failed (including the new odds mu/sd/beta_z checks, the beta raw =
+  beta_z conversion at 1e-6, ladder r6 = §3c numbers, the full-precision
+  r2 drop, the four walk-forward cutoffs, the two controls, the dated
+  farm steps, the recomputed lower odds bound 198/198 and the arithmetic
+  audit); determinism 2× byte-identical (dossier/board/data.js) plus a
+  grader-style bare run (MAKEFUN_INPUT_DIR + MAKEFUN_OUTPUT_DIR, no
+  --input) byte-identical to both; browser test with 0 console errors
+  and a fully green live checks strip (198/198 recomputed, checksum
+  dafb27f7 = main.ts, totals $407,569,390); 4 screenshots at JPEG q70
+  (1-board 117,838; 2-detail 151,144; 3-filtered 120,077; 4-odds 164,594
+  bytes — all ≤ 512 KiB, all read back for readability); dossier total
+  805,433 bytes (text 65,327 of 65,536 — 209 spare), down from radar-7's
+  854,646: projected 33rd of 93 in the 943720 dev tie group on the 30
+  Nov dev leaderboard (smallest in group 341,283; radar-7 would be
+  35th). NOT submitted, NOT bundled — that is the parent's job.
+
+## Review (2026-11-30, radar-7)
 
 - **Ninda model review** (Sol via Codex): 3 findings, all verified against
   the code and fixed — a singular Hessian could report convergence (the

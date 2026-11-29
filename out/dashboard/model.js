@@ -3,6 +3,9 @@
 // Plain ESM, no imports/DOM/Node APIs. Money is USD; logs are base 10
 // unless the name says ln. The fitting lives in lib/model.ts; this file
 // is only the scoring: given a fit, price a protocol.
+// Radar-8: odds features gain the 2024+ cohort dummy (index 3);
+// category share moves to index 4; beta is raw. Undated protocols take
+// the dummy from the undated age, as the fit does.
 export const FARM_POOL_SHARE = 0.07;
 export const FARM_DEPOSIT_CAP_USD = 10000;
 export const FARM_DEPOSIT_CAP_TVL_FRAC = 0.001;
@@ -24,15 +27,15 @@ export const sigmoid = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z)))
 export function ageDays(listedAt, asOfMs) {
   if (!listedAt) return null;
   const b = Date.parse(listedAt + 'T00:00:00Z');
-  return Number.isFinite(b) ? Math.max(0, Math.floor((asOfMs - b) / 86400000)) : null;
+  // Floor at one day, shared with the fit (oddsRows clamps the same way).
+  return Number.isFinite(b) ? Math.max(1, Math.floor((asOfMs - b) / 86400000)) : null;
 }
 const r2 = (n) => Math.round(n * 100) / 100;
 const r6 = (n) => Math.round(n * 1e6) / 1e6;
 
 /** Comps-implied value (pre-odds) under a fitted curve. `offset` is the
- * category offset in dex (0 when the offsets term is off for a term
- * test); `noise` is a deterministic ±5% factor, for the noise control
- * only — never in the board. */
+ * category offset in dex; `noise` is a deterministic ±5% factor, for
+ * the noise control only — never in the board. */
 export function impliedWith(p, model, asOfMs, c, offset, noise) {
   const age = ageDays(p.listed_at, asOfMs);
   const g = Math.min(c.growth_cap, Math.max(c.growth_floor, p.change_7d ?? 0));
@@ -60,32 +63,34 @@ export function impliedWith(p, model, asOfMs, c, offset, noise) {
   };
 }
 
-/** Comps-implied value under a fitted model, with its own category
- * offset. The board passes the effective constants; a dropped term's
- * multiplier is 1.0. */
+/** Comps-implied value under a fitted model, with its own category offset. */
 export function impliedOf(p, model, asOfMs, constants) {
   return impliedWith(p, model, asOfMs, constants, model.offsets[p.category ?? '(null)'] ?? 0, false);
 }
 
-/** Odds features, in the order of the fit's beta[1..]: ln(1+years),
- * ln(TVL/$100M), 7-day growth (fraction, clamped -60%…+120%), category
- * token share (shrunk toward the base rate). Undated protocols take the
- * median listed age of the pre-token board. */
+/** Odds features, in beta[1..] order: ln(1+years), ln(TVL/$100M),
+ * 7-day growth (clamped -60%…+120%), the 2024+ cohort dummy, category
+ * token share (shrunk). Undated protocols take the median listed age,
+ * and the dummy from that age. */
 export function oddsFeatures(p, odds, asOfMs) {
   const age = ageDays(p.listed_at, asOfMs) ?? odds.undated_age_days;
+  const year = p.listed_at
+    ? Number(p.listed_at.slice(0, 4))
+    : new Date(asOfMs - age * 86400000).getUTCFullYear();
   return [
     Math.log(1 + age / 365.25),
     Math.log(p.tvl_usd / 1e8),
     Math.min(1.2, Math.max(-0.6, (p.change_7d ?? 0) / 100)),
+    year >= 2024 ? 1 : 0,
     odds.cat_share[p.category ?? '(null)'] ?? odds.cat_share_base,
   ];
 }
 
-/** P(has a token by age `a`), TVL, growth and category held fixed at
- * the protocol's own features — only the age moves. */
+/** P(has a token by age `a`) with TVL, growth, cohort and category held
+ * at the protocol's own features — only the age moves. */
 export function oddsEver(beta, feat, a) {
   return sigmoid(
-    beta[0] + beta[1] * Math.log(1 + a / 365.25) + beta[2] * feat[1] + beta[3] * feat[2] + beta[4] * feat[3],
+    beta[0] + beta[1] * Math.log(1 + a / 365.25) + beta[2] * feat[1] + beta[3] * feat[2] + beta[4] * feat[3] + beta[5] * feat[4],
   );
 }
 
@@ -96,9 +101,7 @@ export function oddsForward2y(beta, feat, a) {
   return (oddsEver(beta, feat, a + 730) - fa) / (1 - fa);
 }
 
-/** 90% band of the forward-2y odds, by the delta method (the forward
- * odds' gradient over beta, times the fit's covariance). Null when the
- * fit has no usable covariance. */
+/** 90% band of the forward-2y odds, by the delta method. Null when the fit has no usable covariance. */
 export function oddsForward2yBand(beta, cov, feat, a) {
   if (!cov) return null;
   const f0 = oddsForward2y(beta, feat, a);
@@ -118,8 +121,7 @@ export function oddsForward2yBand(beta, cov, feat, a) {
   return { low: Math.max(0, f0 - 1.645 * se), high: Math.min(1, f0 + 1.645 * se) };
 }
 
-/** Lower 90% bound of the forward-2y odds. Null covariance → 0: a low
- * end that cannot be bounded is $0, not the point odds. */
+/** Lower 90% bound of the forward-2y odds. Null covariance → 0. */
 export function oddsForward2yLow(beta, cov, feat, a) {
   const band = oddsForward2yBand(beta, cov, feat, a);
   return band === null ? 0 : band.low;
@@ -152,10 +154,7 @@ export function gasFor(chain) {
  * the launch value; modelled drop = odds x (deposit/TVL) x 7% x value;
  * the sunk cost is gas only — the deposit comes back on withdraw. FARM
  * iff net beats a 4% T-bill AND pays ≥ $25/h; MARGINAL iff net > 0;
- * SKIP otherwise. Cap and pool share are parameters so the page can
- * re-price at another ticket or drop share; the defaults are the
- * reference plan. The 11 steps are generated in lib/model.ts from the
- * same numbers (repriceSteps below re-prices their deposit). */
+ * SKIP otherwise. */
 export function farmPlan(p, valueIfLaunches, odds2y, oddsLow, cvRmse, depositCapUsd = FARM_DEPOSIT_CAP_USD, poolShare = FARM_POOL_SHARE) {
   const deposit = Math.round(Math.min(depositCapUsd, FARM_DEPOSIT_CAP_TVL_FRAC * p.tvl_usd));
   const gas = gasFor(p.chains[0]);
@@ -177,11 +176,14 @@ export function farmPlan(p, valueIfLaunches, odds2y, oddsLow, cvRmse, depositCap
   const breakeven = farmerLowAtFullPool <= totalCost ? null : r6((totalCost / farmerLowAtFullPool) * 100);
   const dropCond = Math.round((deposit / p.tvl_usd) * poolShare * valueIfLaunches);
   const dropModelled = Math.round(dropCond * odds2y);
-  const tbill = Math.round((deposit * FARM_TBILL_RATE * FARM_HOLD_DAYS) / 365);
+  // The verdict compares unrounded values, so a net just below the bar
+  // cannot round up to FARM; the reported figures stay rounded.
+  const tbillRaw = (deposit * FARM_TBILL_RATE * FARM_HOLD_DAYS) / 365;
+  const tbill = Math.round(tbillRaw);
   const net = r2(dropModelled - totalCost);
   const netPerHour = r2(net / FARM_HOURS);
   const ev = Math.max(1, Math.round(valueIfLaunches * odds2y));
-  const verdict = net > tbill && netPerHour >= FARM_HOUR_BAR_USD ? 'farm' : net > 0 ? 'marginal' : 'skip';
+  const verdict = net > tbillRaw && net / FARM_HOURS >= FARM_HOUR_BAR_USD ? 'farm' : net > 0 ? 'marginal' : 'skip';
   const chain = p.chains[0] ?? 'an unnamed chain';
   return {
     deposit_usd: deposit,
@@ -212,10 +214,9 @@ export function fmtUsd(n) {
   return '$' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** Re-price the stored farm steps for a new deposit. The deposit is the
- * only ticket-dependent figure in the steps — gas, weeks and hold do not
- * move with the ticket — so substituting the current deposit for the
- * reference one gives the current plan's steps. */
+/** Re-price the stored farm steps for a new deposit: the deposit is the
+ * only ticket-dependent figure in the steps, so substituting it gives
+ * the current plan's steps. */
 export function repriceSteps(storedSteps, refDeposit, curDeposit) {
   if (curDeposit === refDeposit) return storedSteps;
   const ref = fmtUsd(refDeposit);
@@ -224,8 +225,7 @@ export function repriceSteps(storedSteps, refDeposit, curDeposit) {
 }
 
 /** Refit the value curve (two-pass OLS, trim 1.5 dex) from the live
- * rows, for the browser's integrity check. Same trim, same naive ratio
- * (upper-middle mcap/TVL). */
+ * rows, for the browser's integrity check. */
 export function refitCurve(live) {
   const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
   const rows = live.filter(

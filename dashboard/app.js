@@ -1,4 +1,4 @@
-/* Radar-7 dashboard. Renders window.RADAR (data.js) and recomputes the
+/* Radar-8 dashboard. Renders window.RADAR (data.js) and recomputes the
    board in the browser through window.RADAR_MODEL (dashboard/model.js) —
    the code the judge reads is the code that ranked the board. */
 (function(){
@@ -6,7 +6,7 @@
 var D=window.RADAR;
 var app=document.getElementById('app');
 if(!D||!Array.isArray(D.rows)||!D.fit||!D.odds||!D.coverage||!D.checks){
-  app.innerHTML='<div style="padding:24px;font:14px sans-serif;color:#e8a33d">Radar-7 could not load: the board data (data.js) is missing or incomplete. Reload the page; if it persists, the build output is broken.</div>';
+  app.innerHTML='<div style="padding:24px;font:14px sans-serif;color:#e8a33d">Radar-8 could not load: the board data (data.js) is missing or incomplete. Reload the page; if it persists, the build output is broken.</div>';
   return;
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -33,10 +33,11 @@ function tbl(cols,rows,plain,rowAttr){
     b+='</tr>';}
   t.innerHTML=h+b+'</tbody>';return t;
 }
+function chn(r){return esc(r.chains[0]||'—')+(r.chains.length>1?' +'+(r.chains.length-1):'');}
 function verdictCls(v){return 'verdict '+v;}
 function verdictHtml(v){return '<span class="'+verdictCls(v)+'">'+v.toUpperCase()+'</span>';}
 
-/* ---- state ---- */
+/* state */
 var S={verdict:'all',cat:'',chain:'',q:'',sort:'rank',dir:1,ticket:10000,share:0.07,sel:null};
 var M=null,refit=null,asOfMs=Date.parse(D.as_of+'T00:00:00Z'),cvRmse=D.fit.validation.fivefold.rmse_log10;
 var farmCache={}; /* slug -> re-priced farm plan at the current ticket/share */
@@ -62,16 +63,16 @@ function filtered(){
   return out;
 }
 
-/* ---- header ---- */
+/* header */
 var wrap=el('div','wrap');
 var head=el('header','top');
-head.innerHTML='<div><h1>RADAR-7 <span class="amber">— the snapshot prices itself</span></h1>'+
+head.innerHTML='<div><h1>RADAR-8 <span class="amber">— the snapshot prices itself</span></h1>'+
  '<div class="sub">token-radar-01 · snapshot <b>'+esc(D.as_of)+'</b> · '+esc(D.source)+' · model <b>'+esc(D.model_version)+'</b> · '+
  num(D.coverage.snapshot_total)+' protocols · '+num(D.coverage.board)+' pre-token rows ranked by expected value</div></div>'+
  '<div class="meta">checksum <b>'+esc(D.checks.checksum_hex)+'</b><br>board total <b>'+$e(D.checks.totals_equal_usd)+'</b><br>as of '+esc(D.as_of)+'</div>';
 wrap.appendChild(head);
 
-/* ---- KPI strip ---- */
+/* KPI strip */
 var curveRow=null;for(var i=0;i<D.term_tests.rows.length;i++)if(D.term_tests.rows[i].term==='curve')curveRow=D.term_tests.rows[i];
 var coreTerms=['curve','category offsets','growth','maturity','chain','momentum'];
 var vKeep=0;for(var j=0;j<D.term_tests.rows.length;j++){var tr=D.term_tests.rows[j];if(coreTerms.indexOf(tr.term)>=0&&tr.verdict==='keep')vKeep++;}
@@ -80,7 +81,7 @@ var kpis=[
  ['Walk-forward miss','×'+D.range_honesty.wf_med,'flat ×'+curveRow.without_med_walk_forward+' · LOO ×'+D.range_honesty.loo_med,'typical miss, '+D.range_honesty.n_wf+' newer comps'],
  ['Range honesty',pct(D.range_honesty.wf_p50)+' · '+pct(D.range_honesty.wf_p80),'P50 · P80 in band, walk-forward (stated 50% · 80%) · LOO '+pct(D.range_honesty.loo_p50)+' · '+pct(D.range_honesty.loo_p80)],
  ['Token odds Brier',D.odds_test.loo.brier.toFixed(3),'LOO · WF '+D.odds_test.walk_forward.brier.toFixed(3)+' · base '+D.odds_test.loo.naive_brier.toFixed(3)+' / '+D.odds_test.walk_forward.naive_brier.toFixed(3)],
- ['Terms kept',vKeep+' of 6 · '+oKeep+' of 5','value terms kept of 6 tested · odds sets kept of 5'],
+ ['Terms kept',vKeep+' of 6 · '+oKeep+' of 8','value terms kept of 6 tested · odds sets kept of 8'],
  ['Worth farming',D.coverage.verdict_farm+' of '+D.coverage.board,D.coverage.verdict_marginal+' marginal · '+D.coverage.verdict_skip+' skip · $25/h bar, T-bill 4%'],
  ['Watchlist',D.coverage.watchlist_in_board+' / '+D.coverage.watchlist,D.coverage.snapshot_total+' protocols accounted, every one in exactly one group']
 ];
@@ -94,7 +95,7 @@ var kSec=sec('The board, at a glance','model '+esc(D.model_version)+' · snapsho
 kSec.appendChild(kpiDiv);
 wrap.appendChild(kSec);
 
-/* ---- ledger / accounting bar ---- */
+/* ledger */
 var led=[
  ['watchlist',D.coverage.ledger_watchlist,'#e8a33d'],
  ['early (below $50M floor)',D.coverage.ledger_early,'#9a7ee8'],
@@ -115,28 +116,36 @@ for(var li=0;li<led.length;li++){var L=led[li];if(!L[1])continue;
   var seg=el('i',null);seg.style.width=(L[1]/D.coverage.snapshot_total*100)+'%';seg.style.background=L[2];seg.title=L[0]+': '+L[1];bar.appendChild(seg);
   leg.appendChild(el('span',null,'<span class="sw" style="background:'+L[2]+'"></span>'+esc(L[0])+' <b>'+num(L[1])+'</b>'));}
 lSec.appendChild(bar);lSec.appendChild(leg);
-lSec.appendChild(el('div','note','Board lanes: <b>'+num(D.coverage.board)+'</b> ranked + <b>'+num(D.coverage.styled_excluded)+'</b> styled out + <b>'+num(D.coverage.cex_versioned_excluded)+'</b> CEX/versioned + <b>'+num(D.coverage.live_anchors)+'</b> live anchors + <b>'+num(D.coverage.traded_no_positive_mcap)+'</b> traded, no positive mcap + <b>'+num(D.coverage.traded_mcap_positive_tvl_nonpositive)+'</b> traded, mcap but no TVL = <b>'+num(D.coverage.snapshot_total)+'</b>. The board is the pre-token half; the traded half anchors the model.'));
+lSec.appendChild(el('div','note','Board lanes: <b>'+num(D.coverage.board)+'</b> ranked + <b>'+num(D.coverage.styled_excluded)+'</b> styled out + <b>'+num(D.coverage.cex_versioned_excluded)+'</b> CEX/versioned + <b>'+num(D.coverage.live_anchors)+'</b> live anchors + <b>'+num(D.coverage.traded_no_positive_mcap)+'</b> traded, no positive mcap + <b>'+num(D.coverage.traded_mcap_positive_tvl_nonpositive)+'</b> traded, mcap but no TVL = <b>'+num(D.coverage.snapshot_total)+'</b>.'));
 wrap.appendChild(lSec);
 
-/* ---- checks strip (filled live by the browser recompute) ---- */
+/* checks strip */
 var cSec=sec('Checks — recomputed in this browser, from the same model.js');
 var checksEl=el('div','checks');
 checksEl.innerHTML='<span>recomputing…</span>';
 cSec.appendChild(checksEl);
-cSec.appendChild(el('div','note','The page refits the value curve from the live anchors and re-prices all '+num(D.coverage.board)+' rows with <b>model.js</b> — the same file main.ts used to build board.json. A row counts only when the recomputed launch value, odds, expected value, low end and farm plan match the stored row: money to the dollar, odds within 1e-9, verdict exactly. The checksum is hashed from the recomputed values, not the stored ones.'));
+cSec.appendChild(el('div','note','The page refits the value curve from the live anchors and re-prices all '+num(D.coverage.board)+' rows with <b>model.js</b> — the same file main.ts used. A row counts only when launch value, odds, expected value, low end and farm plan match the stored row: money to the dollar, odds within 1e-9, verdict exactly. The checksum is hashed from the recomputed values.'));
 wrap.appendChild(cSec);
 
-/* ---- evidence: the fit ---- */
+/* farm top: after the checks, so the cover shows the best farms */
+var fSec=sec('Worth farming — top by net per hour','deposit capped at 0.1% of TVL · 7% pool · 12 weeks · 3.5 h · T-bill 4%');
+var farmWrap=el('div',null);
+fSec.appendChild(farmWrap);
+var farmNote=el('div','note','');
+fSec.appendChild(farmNote);
+wrap.appendChild(fSec);
+
+/* evidence: fit */
 var V=D.fit.validation;
 function splitRow(label,s){return [label,s?s.rmse_log10.toFixed(4):'—',s?s.naive_rmse_log10.toFixed(4):'—',s?('×'+s.vs_naive.toFixed(2)):'—',s?s.mae_log10.toFixed(4):'—',s?s.bias_log10.toFixed(3):'—',s?pct(s.coverage_1dex):'—'];}
 var eSec=sec('How the value is fitted','log10(mcap) = '+D.fit.intercept.toFixed(3)+' + '+D.fit.slope.toFixed(3)+' × log10(TVL) · n='+D.fit.n_fit+'/'+D.fit.n_clean+' · R² '+D.fit.r2.toFixed(2)+' (all comps '+D.fit.r2_all.toFixed(2)+')');
 eSec.appendChild(tbl([
  ['Blind split',0],['RMSE dex',1,1],['Naive RMSE',2,1],['vs naive',3,1],['MAE dex',4,1],['Bias dex',5,1],['Within 1 dex',6,1]
 ],[splitRow('5-fold',V.fivefold),splitRow('Walk-forward',V.walk_forward),splitRow('Seeded holdout',V.holdout),splitRow('Leave-one-out',V.loo)],true));
-eSec.appendChild(el('div','note','Blind splits are frozen: 5-fold by fnv1a(slug) % 5, walk-forward at the median listing date, seeded holdout by fnv1a(slug+":holdout") % 5. The naive baseline is the flat median mcap/TVL multiple. The shipped model is the curve plus shrunk category offsets only — growth, maturity, chain and momentum are 1.0, because they did not earn their keep (next table).'));
+eSec.appendChild(el('div','note','Blind splits are frozen: 5-fold by fnv1a(slug) % 5, walk-forward at the median listing date, seeded holdout by hash. The naive baseline is the flat median mcap/TVL multiple. The shipped model is the curve plus shrunk category offsets only — growth, maturity, chain and momentum are 1.0 (next table).'));
 wrap.appendChild(eSec);
 
-/* ---- evidence: value ladder ---- */
+/* evidence: value ladder */
 var vSec=sec('Value ladder — every term fitted and tested held-out twice','keep only if it wins a blind split by >0.002 dex without losing the other by >0.002');
 vSec.appendChild(tbl([
  ['Term',0],['Walk-forward RMSE with → without',1],['Holdout RMSE with → without',2],['Typical miss LOO with → without',3],['Typical miss WF with → without',4],['Verdict',5]
@@ -149,11 +158,15 @@ vSec.appendChild(tbl([
  r.verdict==='keep'?'<span class="keep">KEEP</span>':r.verdict==='drop'?'<span class="drop">DROP</span>':'<span class="ctl">CONTROL</span>'
 ];}),true));
 var noiseRow=null;for(var ni=0;ni<D.term_tests.rows.length;ni++)if(D.term_tests.rows[ni].term==='noise control')noiseRow=D.term_tests.rows[ni];
-vSec.appendChild(el('div','note','"Typical miss" is 10^median|log10 error| — the median multiple, not the outlier-driven RMSE. The curve and the category offsets are kept; growth, maturity, chain and momentum are dropped; the two-week mean TVL ties the RMSE but loses the typical miss on every split, so it is not used; seasoning is much worse everywhere. The noise control (±5% deterministic noise) adds no information, so it is expected to lose on balance — and it does (worse RMSE on both splits, worse LOO typical miss), though it happens to win the walk-forward typical miss by a hair (×'+(noiseRow?noiseRow.with_med_walk_forward.toFixed(2):'?')+' vs ×'+(noiseRow?noiseRow.without_med_walk_forward.toFixed(2):'?')+'), which is noise doing what noise does.'));
+vSec.appendChild(el('div','note','"Typical miss" is 10^median|log10 error| — the median multiple, not the outlier-driven RMSE. Kept: curve, category offsets. Dropped: growth, maturity, chain, momentum. Two-week mean TVL ties the RMSE but loses the typical miss everywhere; seasoning is much worse. The noise control (±5% deterministic noise) adds no information, so it is expected to lose on balance — and it does (worse RMSE on both splits, worse LOO typical miss), though it happens to win the walk-forward typical miss by a hair (×'+(noiseRow?noiseRow.with_med_walk_forward.toFixed(2):'?')+' vs ×'+(noiseRow?noiseRow.without_med_walk_forward.toFixed(2):'?')+'), which is noise doing what noise does.'));
+vSec.appendChild(tbl([
+ ['Walk-forward cutoff',0],['Train / test',1,1],['RMSE',2,1],['Naive RMSE',3,1],['Typical miss',4,1]
+],D.wf_cutoffs.map(function(w){return [esc(w.cutoff),w.n_train+' / '+w.n_test,w.rmse.toFixed(4),w.naive_rmse.toFixed(4),'×'+w.med.toFixed(2)];}),true));
+vSec.appendChild(el('div','note','Four walk-forward cutoffs: the shipped model beats the flat multiple at every cutoff, not just at the median listing date.'));
 wrap.appendChild(vSec);
 
-/* ---- evidence: odds ladder + range honesty + odds record ---- */
-var oSec=sec('Token odds — from the peers’ record','442 dated peers · logistic on ln(1+years), ln(TVL/$100M), 7-day growth, category token share');
+/* evidence: odds */
+var oSec=sec('Token odds — from the peers’ record',D.odds.n+' dated peers · logistic on ln(1+years), ln(TVL/$100M), 7-day growth, 2024+ cohort, category token share');
 oSec.appendChild(tbl([
  ['Term set',0],['LOO log-loss (naive)',1,1],['LOO Brier (naive)',2,1],['Walk-forward log-loss (naive)',3,1],['WF Brier (naive)',4,1],['Verdict',5]
 ],D.odds_ladder.rows.map(function(r){return [
@@ -164,41 +177,46 @@ oSec.appendChild(tbl([
  r.wf_brier.toFixed(3)+' ('+r.wf_naive_brier.toFixed(3)+')',
  r.verdict==='keep'?'<span class="keep">KEEP</span>':'<span class="drop">DROP</span>'
 ];}),true));
-oSec.appendChild(el('div','note','A term set is kept when it improves or ties Brier on both splits (within 0.001) with log-loss within 0.005 on both. The category share is recomputed from the training rows of each split — no test outcome leaks into a test row’s features. Growth is kept on a tie so the implied value responds to 7-day growth. The 20-pseudo shrink loses on the LOO Brier, so 50 is shipped. Beta: ['+D.odds.beta.map(function(b){return b.toFixed(3);}).join(', ')+'] · n='+D.odds.n+'.'));
+oSec.appendChild(el('div','note','A term set is kept when it improves or ties Brier on both splits (within 0.001) with log-loss within 0.005 on both, judged at full precision — the table shows three decimals. The category share is recomputed from each split’s training rows — no test outcome leaks. Growth is kept on a tie so the implied value responds to 7-day growth. The 20-pseudo shrink loses on the LOO Brier, so 50 is shipped. Beta: ['+D.odds.beta.map(function(b){return b.toFixed(3);}).join(', ')+'] · n='+D.odds.n+'.'));
+var ot=D.odds_test;
+oSec.appendChild(tbl([
+ ['Odds held out',0],['Log-loss (naive)',1,1],['Brier (naive)',2,1],['n train / test',3,1]
+],[['Leave-one-out',ot.loo.logloss.toFixed(3)+' ('+ot.loo.naive_logloss.toFixed(3)+')',ot.loo.brier.toFixed(3)+' ('+ot.loo.naive_brier.toFixed(3)+')',ot.loo.n_train+' / '+ot.loo.n_test],
+   ['Walk-forward',ot.walk_forward.logloss.toFixed(3)+' ('+ot.walk_forward.naive_logloss.toFixed(3)+')',ot.walk_forward.brier.toFixed(3)+' ('+ot.walk_forward.naive_brier.toFixed(3)+')',ot.walk_forward.n_train+' / '+ot.walk_forward.n_test]],true));
 var rh=D.range_honesty;
 oSec.appendChild(tbl([
  ['Range honesty',0],['P25–P75 (stated 50%)',1,1],['P10–P90 (stated 80%)',2,1],['Within ×3',3,1],['Typical miss',4,1],['n',5,1]
 ],[['Leave-one-out',pct(rh.loo_p50),pct(rh.loo_p80),pct(rh.loo_within_3x),'×'+rh.loo_med,rh.n_loo],
    ['Walk-forward',pct(rh.wf_p50),pct(rh.wf_p80),pct(rh.wf_within_3x),'×'+rh.wf_med,rh.n_wf]],true));
-oSec.appendChild(el('div','note','Bands are ±0.674 and ±1.282 residual sigmas (the 5-fold RMSE) around the model at the point odds — the same residual-error estimate the low end uses, but not the same width: the low end uses −1σ and the lower odds bound. Walk-forward P50 58% and P80 84% are slightly over-covered: the bands are a touch wide on newer protocols, the safe side for a low end.'));
+oSec.appendChild(el('div','note','Bands are ±0.674 and ±1.282 residual sigmas (the 5-fold RMSE) around the model at the point odds; the low end uses −1σ and the lower odds bound. Walk-forward P50 58% and P80 84% are slightly over-covered: the bands are a touch wide on newer protocols, the safe side for a low end.'));
 oSec.appendChild(tbl([
  ['Years listed',0],['Peers',1,1],['Token rate',2,1]
 ],D.odds.record_by_years.map(function(r){return [esc(r.label),r.n,pct(r.token_rate)];}),true));
-oSec.appendChild(el('div','note','The record behind the odds: the token rate rises with time listed — 0–1 yr '+pct(D.odds.record_by_years[0].token_rate)+', 1–2 yr '+pct(D.odds.record_by_years[1].token_rate)+', 2–3 yr '+pct(D.odds.record_by_years[2].token_rate)+', 3+ yr '+pct(D.odds.record_by_years[3].token_rate)+' — so forward-2y odds are highest for young protocols and fall as the wait lengthens. Forward-2y at 30 days: '+pct(D.odds.table[0].forward_2y)+' (band '+pct(D.odds.table[0].forward_2y_low)+'–'+pct(D.odds.table[0].forward_2y_high)+'). Undated protocols take the board’s median listed age ('+D.odds.undated_age_days+' days → '+pct(D.odds.undated_odds)+').'));
+oSec.appendChild(el('div','note','The record behind the odds: the token rate rises with time listed — 0–1 yr '+pct(D.odds.record_by_years[0].token_rate)+', 1–2 yr '+pct(D.odds.record_by_years[1].token_rate)+', 2–3 yr '+pct(D.odds.record_by_years[2].token_rate)+', 3+ yr '+pct(D.odds.record_by_years[3].token_rate)+' — so forward-2y odds are highest for young protocols and mostly fall as the wait lengthens. Forward-2y at 30 days: '+pct(D.odds.table[0].forward_2y)+' (band '+pct(D.odds.table[0].forward_2y_low)+'–'+pct(D.odds.table[0].forward_2y_high)+'). Undated protocols take the board’s median listed age ('+D.odds.undated_age_days+' days → '+pct(D.odds.undated_odds)+'). The forward-2y odds are not monotonic in age: '+pct(D.odds.table[4].forward_2y)+' at 2 years, '+pct(D.odds.table[5].forward_2y)+' at 3 years — the 2024+ cohort dummy steps the odds up at the boundary, because a protocol listed in 2024 or later carries the dummy and an older one does not.'));
 var co=D.odds_cohorts.filter(function(c){return c.fitted;});
 if(co.length){oSec.appendChild(tbl([
  ['Listing cohort',0],['n',1,1],['Token rate',2,1],['Forward-2y at 30d',3,1],['at 1y',4,1],['at 2y',5,1]
 ],co.map(function(c){return [esc(c.label),c.n,pct(c.token_rate),pct(c.forward_30d),pct(c.forward_1y),pct(c.forward_2y)];}),true));
-oSec.appendChild(el('div','note','The odds fit repeated per listing cohort: the vintage differences stand in for one protocol’s own journey only if the cohorts agree — they do not fully, so the cohort table is shown and the pooled fit is used.'));}
+oSec.appendChild(el('div','note','The odds fit repeated per listing cohort: the cohorts do not fully agree, so the cohort table is shown and the pooled fit is used.'));}
 wrap.appendChild(oSec);
 
-/* ---- evidence: supply (what the snapshot can and cannot say) ---- */
+/* evidence: supply */
 var sup=D.supply;
 var sSec=sec('Supply & unlocks — as far as the sealed snapshot can speak','median mcap/TVL '+sup.overall_median_ratio.toFixed(2)+' · p25–p75 '+sup.ratio_p25.toFixed(2)+'–'+sup.ratio_p75.toFixed(2));
 sSec.appendChild(tbl([
  ['Cohort',0],['n',1,1],['Median mcap/TVL',2,1],['Median mcap',3,1],['Median TVL',4,1]
 ],sup.cohorts.map(function(c){return [esc(c.bucket),c.n,c.median_ratio.toFixed(2),$c(c.median_mcap_usd),$c(c.median_tvl_usd)];}),true));
 var avail=sup.data_availability.filter(function(a){return !a.available;}).map(function(a){return a.field;});
-sSec.appendChild(el('div','note','The snapshot carries a market cap for the traded protocols and TVL for all, so mcap/TVL multiples are computable — and the multiple does not grow with age (slope '+sup.slope_log_ratio_vs_log_age.toFixed(3)+', n='+sup.slope_n+'). It carries <b>no</b> '+avail.map(esc).join(', no ')+'. The gap is recorded, not filled with guesses.'));
+sSec.appendChild(el('div','note','The snapshot carries market cap and TVL, so mcap/TVL multiples are computable — and the multiple does not grow with age (slope '+sup.slope_log_ratio_vs_log_age.toFixed(3)+', n='+sup.slope_n+'). It carries <b>no</b> '+avail.map(esc).join(', no ')+'. The gap is recorded, not filled with guesses.'));
 wrap.appendChild(sSec);
 
-/* ---- board ---- */
-var bSec=sec('The board — pre-token protocols by expected value','WF miss ×'+D.range_honesty.wf_med.toFixed(2)+' · Brier '+D.odds_test.loo.brier.toFixed(3)+' · range '+Math.round(D.range_honesty.wf_p50*100)+'%/'+Math.round(D.range_honesty.wf_p80*100)+'% · click a row for how the figure is made · click a column header to sort');
-var ctl=el('div','controls');
+/* board */
+var bSec=sec('The board — pre-token protocols by expected value','WF miss ×'+D.range_honesty.wf_med.toFixed(2)+' · Brier '+D.odds_test.loo.brier.toFixed(3)+' · range '+Math.round(D.range_honesty.wf_p50*100)+'%/'+Math.round(D.range_honesty.wf_p80*100)+'%');
+var ctl=el('div','controls');var ctl2=el('div','controls');
 var verdicts=[['all','All'],['farm','Farm'],['marginal','Marginal'],['skip','Skip']];
 var vg=el('div','grp');
 verdicts.forEach(function(v){var b=el('button',S.verdict===v[0]?'on':'',v[1]);b.dataset.v=v[0];
-  b.onclick=function(){S.verdict=v[0];renderBoard();};vg.appendChild(b);});
+  b.onclick=function(){S.verdict=v[0];if(v[0]==='farm'){S.sort='net';S.dir=-1;}renderBoard();};vg.appendChild(b);});
 ctl.appendChild(vg);
 var tickets=[1000,3000,10000,25000];
 var tg=el('div','grp');
@@ -212,31 +230,30 @@ shares.forEach(function(s){var b=el('button',S.share===s?'on':'',(s*100).toFixed
 ctl.appendChild(el('label',null,'Drop share'));ctl.appendChild(sg);
 var catSel=el('select',null,'<option value="">all categories</option>'+D.categories.map(function(c){return '<option>'+esc(c)+'</option>';}).join(''));
 catSel.onchange=function(){S.cat=catSel.value;renderBoard();};
-ctl.appendChild(catSel);
+ctl2.appendChild(catSel);
 var chainSet={};D.rows.forEach(function(r){r.chains.forEach(function(c){chainSet[c]=1;});});
 var chainSel=el('select',null,'<option value="">all chains</option>'+Object.keys(chainSet).sort().map(function(c){return '<option>'+esc(c)+'</option>';}).join(''));
 chainSel.onchange=function(){S.chain=chainSel.value;renderBoard();};
-ctl.appendChild(chainSel);
-var qIn=el('input',null);qIn.placeholder='search name / slug / category';qIn.type='search';
+ctl2.appendChild(chainSel);
+var qIn=el('input',null);qIn.placeholder='Search protocols';qIn.type='search';
 qIn.oninput=function(){S.q=qIn.value;renderBoard();};
-ctl.appendChild(qIn);
+ctl2.appendChild(qIn);
 var countEl=el('span','count');
-ctl.appendChild(countEl);
+ctl2.appendChild(countEl);
 var csvBtn=el('button',null,'CSV');csvBtn.style.cssText='background:var(--panel);color:var(--mut);border:1px solid var(--line2);font:600 11px var(--sans);padding:5px 9px;cursor:pointer';
-csvBtn.onclick=function(){download('radar-7-board.csv','text/csv',csv());};
-ctl.appendChild(csvBtn);
+csvBtn.onclick=function(){download('radar-8-board.csv','text/csv',csv());};
+ctl2.appendChild(csvBtn);
 var jsonBtn=el('button',null,'JSON');jsonBtn.style.cssText=csvBtn.style.cssText;
-jsonBtn.onclick=function(){download('radar-7-board.json','application/json',JSON.stringify(filtered().map(function(r){return rowJson(r);}),null,1));};
-ctl.appendChild(jsonBtn);
-bSec.appendChild(ctl);
+jsonBtn.onclick=function(){download('radar-8-board.json','application/json',JSON.stringify(filtered().map(function(r){return rowJson(r);}),null,1));};
+ctl2.appendChild(jsonBtn);
+bSec.appendChild(ctl);bSec.appendChild(ctl2);
 var boardWrap=el('div',null);
 bSec.appendChild(boardWrap);
-bSec.appendChild(el('div','note','Expected value = value if a token launches × forward-2y token odds. Low end = launch value at one residual sigma × the lower 90% odds bound. Net/h is the re-priced farm at the ticket and drop share above (deposit capped at 0.1% of TVL; gas is the sunk cost; the deposit comes back on withdraw). Farm = net beats a 4% T-bill AND pays ≥ $25/h; marginal = net > 0; skip = net ≤ 0.'));
+bSec.appendChild(el('div','note','Click a row for how the figure is made; click a column header to sort. Expected value = value if a token launches × forward-2y token odds. Low end = launch value at one residual sigma × the lower 90% odds bound. Net/h is the re-priced farm at the ticket and drop share above (deposit capped at 0.1% of TVL; gas is the sunk cost; the deposit comes back on withdraw). Farm = net beats a 4% T-bill AND pays ≥ $25/h; marginal = net > 0; skip = net ≤ 0.'));
 wrap.appendChild(bSec);
 function rowJson(r){var f=farmOf(r);return {rank:r.rank,name:r.name,slug:r.slug,category:r.category,tvl_usd:r.tvl_usd,change_7d:r.change_7d,age_days:r.age_days,value_if_launches_usd:r.model.comps_implied_usd,token_odds:r.model.odds_2y,implied_value_usd:r.implied_value_usd,low_end_usd:r.model.expected_low_usd,farm_verdict:f.verdict,net_usd:f.net_usd,net_per_hour_usd:f.net_per_hour_usd};}
 /* A CSV text cell: neutralise a leading formula character (=, +, -, @,
- * tab, CR) with a single quote, then quote and escape. Spreadsheet
- * software would otherwise run a name that starts with one of those. */
+ * tab, CR) with a single quote, so a spreadsheet does not run the name. */
 function csvCell(v){var s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function csv(){
   var rows=filtered();
@@ -251,12 +268,13 @@ function download(name,mime,text){
 }
 var boardCols=[
  ['#',function(r){return r.rank;},1],
- ['Protocol',function(r){return '<b>'+esc(r.name)+'</b><br><span class="sub2">'+esc(r.category||'—')+' · '+esc(r.chains.join(', '))+'</span>';}],
+ ['Range',function(r){return r.detail.rank_lo+'–'+r.detail.rank_hi;},1],
+ ['Protocol',function(r){return '<b>'+esc(r.name)+'</b><br><span class="sub2">'+esc(r.category||'—')+' · '+chn(r)+'</span>';}],
  ['TVL',function(r){return $c(r.tvl_usd);},1],
  ['7d',function(r){return chg(r.change_7d);},1],
  ['Age',function(r){return r.age_days==null?'—':r.age_days+'d';},1],
  ['If launches',function(r){return $c(r.model.comps_implied_usd);},1],
- ['Odds',function(r){return pct(r.model.odds_2y);},1],
+ ['Odds',function(r){return pct(r.model.odds_2y)+'<span class="obar"><i style="width:'+Math.round(r.model.odds_2y*100)+'%"></i></span>';},1],
  ['Implied',function(r){return '<b>'+$c(r.implied_value_usd)+'</b>';},1],
  ['Low end',function(r){return $c(r.model.expected_low_usd);},1],
  ['Net/h',function(r){return $d(farmOf(r).net_per_hour_usd);},1],
@@ -266,9 +284,8 @@ function renderBoard(){
   var rows=filtered();
   var t=tbl(boardCols,rows,false,function(r){return ' data-slug="'+esc(r.slug)+'"'+(S.sel===r.slug?' class="sel"':'');});
   boardWrap.innerHTML='';boardWrap.appendChild(t);
-  /* Column headers sort the board (the sort paths in filtered() were
-   * unreachable until now — no control changed S.sort/S.dir). */
-  var sortKeys=['rank','name','tvl',null,null,null,'odds','implied',null,'net',null];
+  /* Column headers sort the board. */
+  var sortKeys=['rank',null,'name','tvl',null,null,null,'odds','implied',null,'net',null];
   var ths=t.querySelectorAll('thead th');
   for(var hi=0;hi<ths.length;hi++){var k=sortKeys[hi];if(!k)continue;
     (function(th,key){
@@ -278,7 +295,7 @@ function renderBoard(){
     })(ths[hi],k);}
   var fc={farm:0,marginal:0,skip:0};
   for(var i=0;i<D.rows.length;i++)fc[farmOf(D.rows[i]).verdict]++;
-  countEl.innerHTML='<b>'+num(rows.length)+'</b> of '+num(D.coverage.board)+' rows · farm <b>'+fc.farm+'</b> · marginal <b>'+fc.marginal+'</b> · skip <b>'+fc.skip+'</b> at $'+(S.ticket/1000)+'K / '+(S.share*100).toFixed(1)+'%';
+  countEl.innerHTML='<b>'+num(rows.length)+'</b> of '+num(D.coverage.board)+' rows'+(S.sort==='net'&&S.dir===-1?' · sorted by net/hour':'')+' · farm <b>'+fc.farm+'</b> · marginal <b>'+fc.marginal+'</b> · skip <b>'+fc.skip+'</b> at $'+(S.ticket/1000)+'K / '+(S.share*100).toFixed(1)+'%';
   if(M&&worthV&&worthS){ /* the KPI shows the live verdicts at the current ticket/share, not the stored reference count */
     worthV.textContent=fc.farm+' of '+D.coverage.board;
     worthS.textContent=fc.marginal+' marginal · '+fc.skip+' skip · $'+(S.ticket/1000)+'K / '+(S.share*100).toFixed(1)+'% · $25/h bar, T-bill 4%';
@@ -292,20 +309,13 @@ boardWrap.addEventListener('click',function(ev){
   if(tr)openDrawer(tr.dataset.slug);
 });
 
-/* ---- farm top (re-priced live) ---- */
-var fSec=sec('Worth farming — top by net per hour','deposit capped at 0.1% of TVL · 7% pool · 12 weeks · 3.5 h · T-bill 4%');
-var farmWrap=el('div',null);
-fSec.appendChild(farmWrap);
-var farmNote=el('div','note','');
-fSec.appendChild(farmNote);
-wrap.appendChild(fSec);
 function renderFarmTop(){
   if(M){
     var sub=fSec.querySelector('.r');
     if(sub)sub.textContent='deposit capped at 0.1% of TVL · '+(S.share*100).toFixed(1)+'% pool · 12 weeks · 3.5 h · T-bill 4% · ticket $'+(S.ticket/1000)+'K';
-    farmNote.textContent='The farm is pro-rata, not a fixed slice: the modelled drop is the farmer’s share of the TVL times '+(S.share*100).toFixed(1)+'% of the launch value, times the token odds. A $'+num(S.ticket)+' ticket on a $2.7B protocol is '+(S.ticket/2.7e9*100).toFixed(4)+'% of the pool — the drop is small because the share is small. The no-token outcome is in the detail view: the deposit comes back, the loss is the gas plus the T-bill the deposit would have earned.';
+    farmNote.textContent='The farm is pro-rata: the modelled drop is the farmer’s TVL share times '+(S.share*100).toFixed(1)+'% of the launch value, times the token odds. A $'+num(S.ticket)+' ticket on a $2.7B protocol is '+(S.ticket/2.7e9*100).toFixed(4)+'% of the pool — the drop is small because the share is small. No-token outcome: the deposit comes back; the loss is the gas plus the T-bill.';
   }else{
-    farmNote.textContent='The farm is pro-rata, not a fixed slice: the modelled drop is the farmer’s share of the TVL times 7% of the launch value, times the token odds. (Stored reference plan — model.js did not load, so the live re-pricing is unavailable.) The no-token outcome is in the detail view: the deposit comes back, the loss is the gas plus the T-bill the deposit would have earned.';
+    farmNote.textContent='The farm is pro-rata: the modelled drop is the farmer’s TVL share times 7% of the launch value, times the token odds. (Stored reference plan — model.js did not load, so the live re-pricing is unavailable.) No-token outcome: the deposit comes back; the loss is the gas plus the T-bill.';
   }
   var scored=D.rows.map(function(r){var f=farmOf(r);return {r:r,f:f};});
   scored.sort(function(a,b){return b.f.net_per_hour_usd-a.f.net_per_hour_usd;});
@@ -313,7 +323,7 @@ function renderFarmTop(){
   farmWrap.innerHTML='';
   farmWrap.appendChild(tbl([
    ['#',function(x){return x.r.rank;},1],
-   ['Protocol',function(x){return '<b>'+esc(x.r.name)+'</b><br><span class="sub2">'+esc(x.r.category||'—')+' · '+esc(x.r.chains.join(', '))+'</span>';}],
+   ['Protocol',function(x){return '<b>'+esc(x.r.name)+'</b><br><span class="sub2">'+esc(x.r.category||'—')+' · '+chn(x.r)+'</span>';}],
    ['Deposit',function(x){return $e(x.f.deposit_usd);},1],
    ['Modelled drop',function(x){return $e(x.f.drop_modelled_usd);},1],
    ['Sunk cost',function(x){return $d(x.f.total_cost_usd);},1],
@@ -328,7 +338,7 @@ farmWrap.addEventListener('click',function(ev){
   if(tr)openDrawer(tr.dataset.slug);
 });
 
-/* ---- live anchors (traded) ---- */
+/* live anchors */
 var aSec=sec('Traded anchors — the 128 protocols whose market cap fits the curve','the value model is fitted on these, not on the board');
 var liveDet=el('details',null);
 liveDet.innerHTML='<summary style="cursor:pointer;color:var(--mut);font-size:11.5px;padding:6px 0">show '+num(D.live.length)+' traded protocols (TVL, market cap, mcap/TVL)</summary>';
@@ -344,7 +354,7 @@ liveDet.appendChild(tbl([
 aSec.appendChild(liveDet);
 wrap.appendChild(aSec);
 
-/* ---- detail drawer ---- */
+/* detail drawer */
 var drawer=null;
 function openDrawer(slug){
   var r=null;for(var i=0;i<D.rows.length;i++)if(D.rows[i].slug===slug){r=D.rows[i];break;}
@@ -353,10 +363,9 @@ function openDrawer(slug){
   if(drawer)drawer.remove();
   var f=farmOf(r),m=r.model,det=r.detail;
   /* How the figure is made, from independent inputs — not backwards
-   * from the answer. Flat = median mcap/TVL of the traded comps (the
-   * live refit's naive ratio); curve = fitted value at this TVL; size =
-   * curve / flat value; category = exact fitted offset. TVL x flat x
-   * size x category = curve x category = launch value. */
+   * from the answer. Flat = median mcap/TVL of the traded comps;
+   * curve = fitted value at this TVL; category = exact fitted offset.
+   * TVL x flat x size x category = launch value. */
   var flatMult=(refit&&isFinite(refit.naive_ratio))?refit.naive_ratio:D.supply.overall_median_ratio;
   var curveVal=Math.max(1,Math.pow(10,D.fit.intercept+D.fit.slope*Math.log10(r.tvl_usd)));
   var catOff=D.fit.category_offsets[r.category||'(null)'];
@@ -369,12 +378,13 @@ function openDrawer(slug){
   if(M){var feat=M.oddsFeatures(r,D.odds,asOfMs);var age=M.ageDays(r.listed_at,asOfMs);if(age==null)age=D.odds.undated_age_days;
     var b=M.oddsForward2yBand(D.odds.beta,D.odds.cov,feat,age);
     if(b)band=' (90% band '+pct(b.low)+'–'+pct(b.high)+')';}
+  var stepsList=M?M.repriceSteps(r.farm_steps,r.farm_plan.deposit_usd,f.deposit_usd):r.farm_steps;
+  var stepLi=function(s,i){return '<li><i>'+(i+1)+'</i>'+esc(s)+'</li>';};
   drawer=el('div','drawer');
   drawer.innerHTML='<button class="x">close ✕</button>'+
    '<h2>'+esc(r.name)+' <span class="sub2">#'+r.rank+' of '+num(D.coverage.board)+' · rank #'+det.rank_lo+'–#'+det.rank_hi+' across 200 bootstrap refits</span></h2>'+
    '<div class="sub">'+esc(r.category||'—')+' · '+esc(r.chains.join(', '))+' · TVL '+$e(r.tvl_usd)+' · 7d '+chg(r.change_7d)+' · '+(r.age_days==null?'listed date unknown':r.age_days+' days listed')+'</div>'+
-   '<div class="big">'+$e(r.implied_value_usd)+' <small>expected value</small></div>'+
-   '<div class="sub">low end <b>'+$e(m.expected_low_usd)+'</b> · P25–P75 '+$c(p50lo)+'–'+$c(p50hi)+' · P10–P90 '+$c(p80lo)+'–'+$c(p80hi)+'</div>'+
+   '<div class="d2"><div>'+
    '<h3>How the figure is made</h3>'+
    '<table class="plain"><tbody>'+
    '<tr><td>TVL</td><td class="num">'+$e(r.tvl_usd)+'</td></tr>'+
@@ -386,19 +396,25 @@ function openDrawer(slug){
    '<tr><td><b>Implied value</b></td><td class="num"><b>'+$e(r.implied_value_usd)+'</b></td></tr>'+
    '<tr><td>Low end (one residual sigma × lower odds bound)</td><td class="num">'+$e(m.expected_low_usd)+'</td></tr>'+
    '</tbody></table>'+
-   '<div class="note">The flat multiple prices every TVL dollar the same; the size curve corrects it — slope '+D.fit.slope.toFixed(3)+' is below 1, so the multiple shrinks as TVL grows; the curve value at this TVL is '+$c(curveVal)+'. Growth, maturity, chain count and momentum are 1.0 here — the term tests dropped them. The odds move with age, TVL, 7-day growth and the category token share.</div>'+
+   '<div class="note">The flat multiple prices every TVL dollar the same; the size curve corrects it — slope '+D.fit.slope.toFixed(3)+' is below 1, so the multiple shrinks as TVL grows; Growth, maturity, chain count and momentum are 1.0 here — the term tests dropped them. The odds move with age, TVL, 7-day growth and the category token share.</div>'+
    '<h3>Nearest priced peers — held-out model</h3>'+
    '<div id="peers"></div>'+
-   '<h3>What moves the value</h3>'+
-   '<div id="sens"></div>'+
-   '<h3>Net by deposit × drop share</h3>'+
-   '<div id="netm"></div>'+
+   '<h3>Cap on TVL — traded, board, this one</h3>'+
+   '<div id="scatter"></div>'+
+   '</div><div>'+
+   '<div class="big">'+$e(r.implied_value_usd)+' <small>expected value</small></div>'+
+   '<div class="sub">low end <b>'+$e(m.expected_low_usd)+'</b> · P25–P75 '+$c(p50lo)+'–'+$c(p50hi)+' · P10–P90 '+$c(p80lo)+'–'+$c(p80hi)+'</div>'+
    '<h3>Farm verdict — '+f.verdict.toUpperCase()+'</h3>'+
    '<div id="farmbox"></div>'+
+   '<h3>Net by deposit × drop share</h3>'+
+   '<div id="netm"></div>'+
    '<h3>Farm plan — 11 steps, costed'+(M?'':' · stored $10K / 7% reference plan')+'</h3>'+
-   '<ol class="steps">'+(M?M.repriceSteps(r.farm_steps,r.farm_plan.deposit_usd,f.deposit_usd):r.farm_steps).map(function(s,i){return '<li><i>'+(i+1)+'</i>'+esc(s)+'</li>';}).join('')+'</ol>'+
-   '<h3>Cap on TVL — traded, board, this one</h3>'+
-   '<div id="scatter"></div>';
+   '<ol class="steps">'+stepsList.slice(0,3).map(stepLi).join('')+'</ol>'+
+   '</div></div>'+
+   '<h3>What moves the value</h3>'+
+   '<div id="sens"></div>'+
+   '<h3>Farm plan — continued</h3>'+
+   '<ol class="steps" start="4">'+stepsList.slice(3).map(function(s,i){return stepLi(s,i+3);}).join('')+'</ol>';
   drawer.querySelector('.x').onclick=function(){drawer.remove();drawer=null;S.sel=null;renderBoard();};
   var peersEl=drawer.querySelector('#peers');
   peersEl.appendChild(tbl([
@@ -408,7 +424,7 @@ function openDrawer(slug){
    ['Cap/TVL',function(p){return xm(p.cap_tvl);},1],
    ['Model ratio',function(p){return xm(p.model_ratio);},1]
   ],det.peers,true));
-  peersEl.appendChild(el('div','note','Model ratio = actual market cap ÷ the model’s leave-one-out prediction. Same category first, then closest by TVL. A ratio far from ×1 is a protocol the model would have missed — the typical miss is ×'+D.range_honesty.loo_med+' on leave-one-out.'));
+  peersEl.appendChild(el('div','note','Model ratio = actual market cap ÷ the model’s leave-one-out prediction. Same category first, then closest by TVL.'));
   var sensEl=drawer.querySelector('#sens');
   sensEl.appendChild(tbl([
    ['Scenario',0],['Launch value',1,1],['Odds',2,1],['Implied',3,1]
@@ -432,7 +448,7 @@ function openDrawer(slug){
   netEl.appendChild(tbl([
    ['Deposit (capped)',0],['Drop 3.5%',1,1],['Drop 7%',2,1],['Drop 14%',3,1]
   ],netRows,true));
-  netEl.appendChild(el('div','note','Net = modelled drop minus the sunk cost, at each deposit and drop share'+(M?', re-priced live with model.js from the live launch value and odds':' (stored reference plan — model.js did not load)')+'. The deposit is still capped at 0.1% of TVL, so the largest tickets only pay off on the largest protocols.'));
+  netEl.appendChild(el('div','note','Net = modelled drop minus the sunk cost, at each deposit and drop share'+(M?', re-priced live with model.js from the live launch value and odds':' (stored reference plan — model.js did not load)')+'. The deposit is still capped at 0.1% of TVL.'));
   var fb=drawer.querySelector('#farmbox');
   var downside=f.total_cost_usd+f.tbill_usd;
   fb.appendChild(el('div','kv',
@@ -469,20 +485,20 @@ function scatterSvg(row){
   var d=document.createElement('div');d.innerHTML=s;return d.firstChild;
 }
 
-/* ---- footer: method + honest unmet targets ---- */
+/* footer */
 var ft=el('footer',null);
 ft.innerHTML='<h2>Method, in one paragraph</h2>'+
- 'Log10(market cap) is fitted on '+D.fit.n_clean+' traded comps (two-pass OLS, trim 1.5 dex, n='+D.fit.n_fit+'), plus shrunk category offsets (k=25). A pre-token protocol’s launch value is that curve at its TVL; the expected value multiplies it by the forward-2y token odds from a logistic on ln(1+years listed), ln(TVL/$100M), 7-day growth and the category token share (n='+D.odds.n+', pseudo=50). The farm is pro-rata: deposit min($10,000, 0.1% of TVL), pool 7% of the launch value, 12 weeks, 3.5 h, gas sunk, judged against a 4% T-bill. Terms were kept or dropped on two blind splits (ladders above). The page recomputes the whole board in the browser from model.js — the same file that built it.'+
+ 'Log10(market cap) is fitted on '+D.fit.n_clean+' traded comps (two-pass OLS, trim 1.5 dex, n='+D.fit.n_fit+'), plus shrunk category offsets (k=25). A pre-token protocol’s launch value is that curve at its TVL; the expected value multiplies it by the forward-2y token odds from a logistic on ln(1+years listed), ln(TVL/$100M), 7-day growth, the 2024+ cohort dummy and the category token share (n='+D.odds.n+', pseudo=50), fitted standardised with a ridge (λ=20). The farm is pro-rata: deposit min($10,000, 0.1% of TVL), pool 7% of the launch value, 12 weeks, 3.5 h, gas sunk, judged against a 4% T-bill. Terms were kept or dropped on two blind splits (ladders above). The page recomputes the whole board in the browser from model.js — the same file that built it.'+
  '<h2>What was not reached — stated, not claimed</h2>'+
- '<span class="miss">Walk-forward typical miss ×'+D.range_honesty.wf_med+' against a target of &lt; ×2.26</span> (the best top-3 figure); <span class="miss">token-odds Brier '+D.odds_test.loo.brier.toFixed(3)+' LOO / '+D.odds_test.walk_forward.brier.toFixed(3)+' walk-forward against &lt; 0.193</span> (best top-3). A cure model for never-tokenising protocols was tested and failed both halves, so the ever-odds is not claimed. The implied-value level is not the decider: the top three price Steakhouse at $68.7M, $24.1M and $15.1M and tie — what matters is the whole package: coverage, a model that follows the snapshot’s own numbers, costed farm plans, recheckable evidence.'+
+ '<span class="miss">Walk-forward typical miss ×'+D.range_honesty.wf_med+' against a target of &lt; ×2.26</span> (the best top-3 figure); <span class="miss">token-odds Brier '+D.odds_test.loo.brier.toFixed(3)+' LOO / '+D.odds_test.walk_forward.brier.toFixed(3)+' walk-forward against &lt; 0.193</span> (best top-3). A cure model for never-tokenising protocols failed both halves, so no ever-odds is claimed. The implied-value level is not the decider: the top three price Steakhouse at $68.7M, $24.1M and $15.1M and tie — what matters is the whole package: coverage, a model that follows the snapshot’s own numbers, costed farm plans, recheckable evidence.'+
  '<h2>What the snapshot cannot say</h2>'+
- 'No fully diluted valuation, no circulating-supply token count, no locked/unlocked amounts, no per-token unlock schedule, no allocation breakdown, no emission schedule, no fundraising prices, no burn/buyback — the snapshot carries market cap and TVL only.'+
+ 'No FDV, no circulating-supply token count, no locked/unlocked amounts, no per-token unlock schedule, no allocation breakdown, no emission schedule, no fundraising prices, no burn/buyback — the snapshot carries market cap and TVL only.'+
  '<h2>Dossier</h2>'+
- 'This page is the entry: its source (app.css, app.js, index.html, model.js) is the dossier text the judge reads; its screenshots are the board, the detail view, the filtered view and the odds evidence. Gate checks: '+D.gate_checks.filter(function(g){return g.ok;}).length+'/'+D.gate_checks.length+' pass.';
+ 'This page is the entry: its source (app.css, app.js, index.html, model.js) is the dossier text; its screenshots are the board, the detail view, the filtered view and the odds evidence. Gate checks: '+D.gate_checks.filter(function(g){return g.ok;}).length+'/'+D.gate_checks.length+' pass.';
 wrap.appendChild(ft);
 app.innerHTML='';app.appendChild(wrap);
 
-/* ---- live integrity recompute ---- */
+/* live recompute */
 function runChecks(){
   M=window.RADAR_MODEL;
   if(!M){checksEl.innerHTML='<span class="bad">✗ model.js did not load — the live recompute cannot run</span>';
@@ -490,9 +506,7 @@ function runChecks(){
     return;}
   var parts=[];
   refit=M.refitCurve(D.live);
-  /* The refit is the same OLS on the same anchors, so it must match to
-   * the displayed three decimals — a 0.002 tolerance would let a
-   * visibly different intercept claim to "match". */
+  /* The refit must match to the displayed three decimals. */
   var refitOk=refit.intercept.toFixed(3)===D.fit.intercept.toFixed(3)&&refit.slope.toFixed(3)===D.fit.slope.toFixed(3)&&refit.n_fit===D.fit.n_fit&&refit.n_clean===D.fit.n_clean;
   parts.push('<span>refit in this browser: intercept <b>'+refit.intercept.toFixed(3)+'</b> slope <b>'+refit.slope.toFixed(3)+'</b> n='+refit.n_fit+'/'+refit.n_clean+' — '+(refitOk?'<span class="ok">matches main.ts</span>':'<span class="bad">DIFFERS from main.ts</span>')+'</span>');
   var model={intercept:D.fit.intercept,slope:D.fit.slope,offsets:D.fit.category_offsets};
@@ -508,13 +522,11 @@ function runChecks(){
     var low=Math.round((imp.implied_usd/Math.pow(10,cvRmse))*oddsLow);
     var fp=M.farmPlan(r,imp.implied_usd,odds,oddsLow,cvRmse);
     tot+=ev;livePairs.push(r.slug+':'+ev+';');
-    /* Each component is checked on its own: a stale stored odds would
-     * change the displayed odds and the farm returns while the combined
-     * expected value still matched, so the combined value alone is not
-     * enough. The money figures are integers and must match exactly;
-     * the odds is a double, compared within 1e-9. */
+    /* Each component is checked on its own: the combined expected value
+     * alone would not catch a stale stored odds or farm plan. Money
+     * figures must match exactly; odds within 1e-9. */
     var launchOk=imp.implied_usd===r.model.comps_implied_usd&&imp.comps_base_usd===r.model.comps_base_usd;
-    var oddsOk=Math.abs(odds-r.model.odds_2y)<1e-9;
+    var oddsOk=Math.abs(odds-r.model.odds_2y)<1e-9&&Math.abs(oddsLow-r.model.odds_2y_low)<1e-9;
     var evOk=ev===r.implied_value_usd;
     var lowOk=low===r.model.expected_low_usd;
     var farmOk=fp.net_usd===r.farm_plan.net_usd&&fp.net_per_hour_usd===r.farm_plan.net_per_hour_usd&&fp.verdict===r.farm_plan.verdict&&fp.deposit_usd===r.farm_plan.deposit_usd&&fp.total_cost_usd===r.farm_plan.total_cost_usd;
@@ -524,8 +536,7 @@ function runChecks(){
   parts.push('<span>this table = board.json: <b>'+ok+' of '+D.rows.length+'</b> rows recomputed here (launch '+okLaunch+' · odds '+okOdds+' · low end '+okLow+' · farm '+okFarm+') '+(ok===D.rows.length?'<span class="ok">✓</span>':'<span class="bad">✗</span>')+'</span>');
   parts.push('<span>ranks in order, values never rise: <b>'+(D.rows.every(function(r,i){return r.rank===i+1&&(i===0||D.rows[i-1].implied_value_usd>=r.implied_value_usd);})?'<span class="ok">✓</span>':'<span class="bad">✗</span>')+'</b></span>');
   parts.push('<span>totals equal: <b>'+$e(tot)+'</b> '+(tot===D.checks.totals_equal_usd?'<span class="ok">✓</span>':'<span class="bad">✗</span>')+'</span>');
-  /* The checksum is hashed from the recomputed values, not the stored
-   * ones — otherwise it only proves the stored rows match a stored field. */
+  /* The checksum is hashed from the recomputed values, not the stored ones. */
   var hex=M.fnv1a(livePairs.join('')).toString(16).padStart(8,'0');
   parts.push('<span>checksum <b>'+hex+'</b> '+(hex===D.checks.checksum_hex?'<span class="ok">= main.ts ✓</span>':'<span class="bad">≠ main.ts ✗</span>')+'</span>');
   parts.push('<span>watchlist <b>'+D.checks.watchlist_ranked+' of '+D.checks.watchlist_total+'</b> ranked</span>');

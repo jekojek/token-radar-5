@@ -1,4 +1,4 @@
-// Token Radar radar-7 — main.ts
+// Token Radar radar-8 — main.ts
 // Reads a sealed DefiLlama snapshot, scores every watchlist-style pre-token
 // protocol by expected value (comps-implied value x forward-2y token odds),
 // and writes the board, the dashboard data, the dashboard, the screenshots
@@ -10,7 +10,7 @@
 // out/data.js, which this file writes from the same board. Run it twice and
 // the output is byte-identical.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
@@ -57,14 +57,24 @@ function main(): void {
   mkdirSync(join(outDir, 'dashboard'), { recursive: true });
   mkdirSync(join(outDir, 'screenshots'), { recursive: true });
   cpSync(join(here, 'dashboard'), join(outDir, 'dashboard'), { recursive: true });
-  if (existsSync(join(here, 'screenshots'))) {
-    cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+  // Screenshots are copied fresh every build: the output directory is
+  // wiped first, so a missing source (or a missing shot) fails loudly
+  // instead of silently packaging stale images with a fresh board.
+  const shotsSrc = join(here, 'screenshots');
+  if (!existsSync(shotsSrc)) throw new Error('main: build/screenshots/ is missing — regenerate the dossier screenshots before building');
+  rmSync(join(outDir, 'screenshots'), { recursive: true, force: true });
+  mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+  cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true });
+  for (const n of ['1-board.jpg', '2-detail.jpg', '3-filtered.jpg', '4-odds.jpg']) {
+    if (!existsSync(join(outDir, 'screenshots', n))) throw new Error(`main: missing screenshot ${n} — regenerate the dossier screenshots before building`);
   }
   const shotBytes = readdirSync(join(outDir, 'screenshots'))
     .filter((n) => !n.startsWith('.'))
     .reduce((sum, n) => sum + statSync(join(outDir, 'screenshots', n)).size, 0);
   console.log(`screenshots: ${shotBytes.toLocaleString()} bytes raw (budget ~1,150,000 for four shots)`);
-  writeFileSync(join(outDir, 'board.json'), `${JSON.stringify({ rows: data.rows }, null, 2)}\n`);
+  // board.json is one line: the kit check reads it whole, and a
+  // pretty-printed board is ~2x the bytes for the same rows.
+  writeFileSync(join(outDir, 'board.json'), `${JSON.stringify({ rows: data.rows })}\n`);
   writeFileSync(join(outDir, 'data.js'), `window.RADAR=${JSON.stringify(data)};\n`);
   const dossier = buildDossier(outDir, {
     text_max_bytes: 65536,
