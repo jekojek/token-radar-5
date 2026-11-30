@@ -94,7 +94,9 @@ table.plain tbody tr:hover td{background:inherit}
 .scatter{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line)}
 .d2{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
 .d2 h3:first-child{margin-top:6px}
-.obar{display:block;height:4px;background:#22303f;margin-top:3px}
+.obar{display:block;height:7px;background:#2e415a;margin-top:3px}
+.kpi2 .v{font-size:12px;line-height:1.5}
+.formula{color:var(--amb);font:600 13px var(--mono);margin-top:10px}
 .obar i{display:block;height:100%;background:var(--amb)}
 footer{margin-top:26px;border-top:1px solid var(--line2);padding-top:12px;color:var(--mut);font-size:11px;line-height:1.6}
 footer h2{font:600 10.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:14px 0 5px}

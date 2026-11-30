@@ -1,8 +1,12 @@
-// radar-8 model: curve + shrunk category offsets, multi-predictor logistic
+// radar-9 model: curve + shrunk category offsets, multi-predictor logistic
 // token odds, expected value (implied x forward-2y odds) as the ranking key.
 // Every number is fitted from the snapshot at run time. No network, stdlib only.
 //
-// Radar-8 (this version) changes the ODDS ONLY, on the P2 spike's evidence
+// Radar-9 (this version) changes the PRESENTATION ONLY — the model is
+// unchanged from radar-8 (H3 odds, described below). The dashboard gains
+// a composite cover (formula + evidence + board preview), a full-page
+// detail view, honest net/hour labels and a plan preview per row.
+// Radar-8 changed the ODDS ONLY, on the P2 spike's evidence
 // (radar7-p2-brier-spike.md §3, H3): the logistic gains a 2024+ listing
 // cohort dummy and is fitted standardised with a ridge (lambda=20) on the
 // slopes, intercept unpenalised. H3 beats shipped on BOTH frozen odds
@@ -43,7 +47,7 @@
 //   of expected value assumed a $50-250 deposit captures 1% of a protocol's
 //   whole token value — a 10^5x overweight vs its TVL share. That is gone.)
 //
-// Radar-8 (this version) adds, on top of the frozen core:
+// Radar-8 added, on top of the frozen core:
 // - The odds fit is standardised + ridge (lambda=20) with a 2024+
 //   cohort dummy (see the header). The odds ladder gains three rows:
 //   the dummy alone, the dummy + ridge (shipped), and the 20-pseudo
@@ -115,7 +119,7 @@ export {
   FARM_TBILL_RATE,
 };
 
-export const MODEL_VERSION = 'radar-8';
+export const MODEL_VERSION = 'radar-9';
 
 /** The watchlist floor: the TVL line the snapshot's watchlist sits above. */
 export const WATCHLIST_FLOOR_USD = 50_000_000;

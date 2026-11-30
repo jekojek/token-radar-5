@@ -1,4 +1,4 @@
-# Token Radar — radar-8
+# Token Radar — radar-9
 
 [![make.fun](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01) [![rank](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/rank.svg)](https://make.fun/bounty/token-radar-01) [![reward](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/reward.svg)](https://make.fun/bounty/token-radar-01)
 
@@ -7,17 +7,20 @@ Build the best token launch radar for token-radar-01 on make.fun. Built with [ma
 This entry scores every pre-token protocol in the sealed DefiLlama snapshot
 by **expected value** — the comps-implied value times the forward-2-year
 token odds fitted from the peers' own listing record — and ranks them by
-it. The dashboard is a static page: a six-tile KPI strip, a protocol
-accounting bar that puts all 758 protocols in exactly one group, a checks
-strip that recomputes the whole board in the browser from the same model
-file that built it, out-of-sample evidence tables (value ladder, odds
-ladder, range honesty, the odds record by years listed, listing cohorts),
-a sortable and filterable board with verdict tabs, ticket and drop-share
-controls that re-price the farm live, a farm-top table, a per-protocol
-detail drawer (how the figure is made, nearest priced peers, what moves
-the value, net by deposit × drop share, the costed eleven-step farm plan
-and the no-token downside), the 128 traded anchors, and a footer that
-states plainly what the model did not reach.
+it. The dashboard is a static page: a six-tile KPI strip, a one-line
+formula, a three-column evidence summary and a board preview (top 8 by
+expected value), a protocol accounting bar that puts all 758 protocols
+in exactly one group, a checks strip that recomputes the whole board in
+the browser from the same model file that built it, out-of-sample
+evidence tables (value ladder, odds ladder, range honesty, the odds
+record by years listed, listing cohorts), a sortable and filterable
+board with verdict tabs, ticket and drop-share controls that re-price
+the farm live, a farm-top table, a per-protocol detail drawer (how the
+figure is made, nearest priced peers, what moves the value, net by
+deposit × drop share, the costed eleven-step farm plan and the no-token
+downside), the 128 traded anchors, and a footer that states plainly
+what the model did not reach. The detail view also opens as a full
+page (`?detail=<slug>`), used for the detail screenshot.
 
 ## Run it
 
@@ -29,8 +32,14 @@ Node 22 or later, standard library only. No network: the dashboard reads
 `out/data.js`, which `main.ts` writes from the same board. Run it twice and
 the output is byte-identical.
 
-## Model (radar-8)
+## Model (radar-9)
 
+- Radar-9 is a presentation-only iteration on radar-8: the model, the
+  odds and the farm economics are unchanged — same numbers, same board
+  total ($407,569,390), same checksum (dafb27f7). What changed is the
+  dashboard: a composite cover (formula + evidence + board preview), a
+  full-page detail view, honest net/hour labels (net before capital
+  charge, "none meets FARM") and a plan preview on every board row.
 - Comps curve, fitted at run time from the snapshot's own traded protocols:
   log10(market cap) = 3.073 + 0.514 x log10(TVL), on 108 comparables after
   trimming 10 outliers, R-squared 0.27 (0.20 on all 118 clean comparables),
@@ -160,7 +169,7 @@ The dashboard states the model in plain language: it is a model, not a promise.
 
 - `main.ts` — entrypoint: reads the snapshot, scores the board, writes
   `board.json`, `data.js`, the dashboard, the screenshots and `dossier.json`.
-- `lib/model.ts` — the radar-8 model, frozen-split validation, term tests,
+- `lib/model.ts` — the radar-9 model (unchanged from radar-8), frozen-split validation, term tests,
   multi-predictor token odds with band and held-out test, supply analysis,
   pro-rata costed farm plans and board validation (19 gate checks).
 - `dashboard/` — the static radar page (index.html, app.css, app.js) plus
