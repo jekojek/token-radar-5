@@ -8,7 +8,7 @@ This entry scores every pre-token protocol in the sealed DefiLlama snapshot
 by **expected value** — the comps-implied value times the forward-2-year
 token odds fitted from the peers' own listing record — and ranks them by
 it. The dashboard is a static page: a six-tile KPI strip, a one-line
-formula, a three-column evidence summary and a board preview (top 8 by
+formula, a three-column evidence summary and a board preview (top 6 by
 expected value), a protocol accounting bar that puts all 758 protocols
 in exactly one group, a checks strip that recomputes the whole board in
 the browser from the same model file that built it, out-of-sample
@@ -180,6 +180,11 @@ The dashboard states the model in plain language: it is a model, not a promise.
 - `docs/how-it-works.md` — the model, the odds, the coverage and the
   verdicts, with the numbers.
 - `vendor/makefun-board.ts` — the vendored make.fun dossier library.
+
+## Review (2026-11-30, radar-9 fixer)
+
+- **Ninda review** (Sol via Codex, visual + code, reviewer session aef18146): all V1–V5/O1–O5 fixes confirmed; numbers identical to radar-8 (deep diff of data.js: only `model_version` differs). 7 confirmed findings, all fixed — (1) NC2 (medium-high): the farm heading + evidence tile went FALSE at 14% drop share (44 FARM rows under a "none meets FARM" heading) — both now follow the live farm counts (verified in the browser at $25K/14%: heading "46 meet FARM", tile "46 FARM · best $99.27/h FARM", KPI "46 of 198"); (2) NC1: the board preview went stale on ticket/share change — it is now re-rendered on every board refresh (verified: preview and board agree at $25K/14%); (3) NV2: the board heading contradicted the net/hour sort — now neutral ("The board — pre-token protocols"); (4) NV4: the empty cell in the detail .kv grid — the last item now spans both columns; (5) NC3: the detail query regex matched inside other param names — now `URLSearchParams` + the exact-slug lookup; (6) NC4: KPI tile values were inserted unescaped — escaping restored, the Terms-kept `<br>` built explicitly; (7) NV1: the cover showed 8 preview rows but no checks evidence — preview is 6 rows with one compact checks line ("checks: refit ✓ · 198/198 rows · checksum ✓"), and the checks strip heading now enters the shot-1 viewport. Two findings were NOT errors and not applied: "roughly twice" (median ever/forward ratio 1.97×) and detail readability when reduced (uncertain).
+- **Verification**: `verify-v9.mjs` 154 CHECKS, 0 failed (147 + 7 new fixer checks); determinism 2× byte-identical plus a grader-style bare run byte-identical to `out/`; browser test with 0 console errors and a fully green live checks strip (198/198 recomputed, checksum dafb27f7 = main.ts, totals $407,569,390); 4 screenshots at JPEG q70 (1-board 100,829; 2-detail 187,060; 3-filtered 106,416; 4-odds 154,715 bytes — all ≤ 512 KiB, all read back for readability); dossier text 65,322 of 65,536 (214 spare) — the added code (+861 B) was paid for with prose and comment tightening (−903 B), net −42 B. NOT submitted, NOT bundled — that is the parent's job.
 
 ## Review (2026-11-30, radar-8)
 
