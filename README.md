@@ -42,7 +42,7 @@ the output is byte-identical.
   `lib/screening.json` (fetched 6 Dec 2026) and shown in the dashboard's
   Traded anchors section: 64 of the 108 fit comparables pass the screen,
   31 are flagged, 13 have no DEX data. The screen was backtested and it
-  did NOT predict worse returns (flagged median 7d −9.7% / ~22d −14.3%
+  did NOT predict worse returns (flagged median 7d −9.7% / ~22d partial −14.3%
   vs unflagged −11.0% / −17.5%), so the table is transparency only — no
   predictive claim, no score change. Holder concentration and mint/freeze
   authority were not available free at build and are recorded as such.
@@ -185,7 +185,7 @@ The dashboard states the model in plain language: it is a model, not a promise.
   multi-predictor token odds with band and held-out test, supply analysis,
   pro-rata costed farm plans and board validation (19 gate checks).
 - `lib/screening.json` — the Radar-10 screening evidence: one DEX
-  Screener reference pair per traded anchor + the 7d/~22d backtest,
+  Screener reference pair per traded anchor + the 7d/~22d partial backtest,
   minified to one line, read by `lib/model.ts` at build time.
 - `dashboard/` — the static radar page (index.html, app.css, app.js) plus
   `model.js`, the one copy of the model: imported by main.ts to price the
@@ -203,7 +203,7 @@ The dashboard states the model in plain language: it is a model, not a promise.
   day): 113 of 128 anchors matched to a reference pair, 15 no data, 0
   currently boosted; 64 of the 108 fit comparables pass, 31 flagged, 13
   no data. Backtest (snapshot 14 Nov → 21 Nov / 6 Dec): flagged median
-  7d −9.7% / ~22d −14.3% (n=25) vs unflagged −11.0% / −17.5% (n=58) —
+  7d −9.7% / ~22d partial −14.3% (n=25) vs unflagged −11.0% / −17.5% (n=58) —
   the flags did NOT predict worse returns, so the table is transparency
   only. The matcher picks by market-cap proximity, not biggest
   liquidity: DEX Screener search surfaces multi-billion-dollar fake

@@ -372,10 +372,10 @@ if(D.screening){var sBy={};D.screening.anchors.forEach(function(a){sBy[a.slug]=a
 var sDet=el('details',null);
 sDet.innerHTML='<summary style="cursor:pointer;color:var(--mut);font-size:11.5px;padding:6px 0">show screening evidence — one DEX reference pair per anchor</summary>';
 var sRows=liveRows.map(function(r){var a=sBy[r.slug]||{};return {n:'<b>'+esc(r.name)+'</b>',liq:a.liq==null?'—':$c(a.liq),vol:a.vol==null?'—':$c(a.vol),tx:a.tx24==null?'—':num(a.tx24),age:a.age==null?'—':a.age+'d',bst:a.boost?'yes':'no',flg:a.flags&&a.flags.length?esc(a.flags.join(', ')):'—',r7:a.r7==null?'—':chg(a.r7*100),r22:a.r22==null?'—':chg(a.r22*100)};});
-sDet.appendChild(tbl([['Protocol','n'],['Liquidity','liq',1],['Vol 24h','vol',1],['Tx 24h','tx',1],['Pair age','age',1],['Boost','bst',1],['Flags','flg'],['7d','r7',1],['22d','r22',1]],sRows,true));
+sDet.appendChild(tbl([['Protocol','n'],['Liquidity','liq',1],['Vol 24h','vol',1],['Tx 24h','tx',1],['Pair age','age',1],['Boost','bst',1],['Flags','flg'],['7d','r7',1],['~22d partial','r22',1]],sRows,true));
 aSec.appendChild(sDet);
 var bt=D.screening.backtest;
-aSec.appendChild(el('div','note','Backtest 7d/22d after 14 Nov: flagged median '+chg(bt.flagged.med7*100)+' / '+chg(bt.flagged.med22*100)+' (n='+bt.flagged.n7+'), unflagged '+chg(bt.unflagged.med7*100)+' / '+chg(bt.unflagged.med22*100)+' (n='+bt.unflagged.n7+') — the flags did not predict worse returns, so this table is transparency only, not a predictive claim. Holder/mint data not available free at build.'));}
+aSec.appendChild(el('div','note','Backtest 7d / ~22d partial after 14 Nov (the 30d window was not yet observable): flagged median '+chg(bt.flagged.med7*100)+' / '+chg(bt.flagged.med22*100)+' (n='+bt.flagged.n7+'), unflagged '+chg(bt.unflagged.med7*100)+' / '+chg(bt.unflagged.med22*100)+' (n='+bt.unflagged.n7+') — the flags did not predict worse returns, so this table is transparency only, not a predictive claim. Holder/mint data not available free at build.'));}
 wrap.appendChild(aSec);
 
 /* detail drawer */

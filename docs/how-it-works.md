@@ -52,7 +52,7 @@ both are recorded as not available, never invented.
 
 The screen was backtested, and it failed: 7 days after the snapshot
 (14 → 21 Nov 2026) flagged anchors returned a median −9.7% against
-−11.0% for unflagged anchors (n=25 vs 58); to date (~22 days, 14 Nov →
+−11.0% for unflagged anchors (n=25 vs 58); to date (partial ~22 days, 14 Nov →
 6 Dec) −14.3% against −17.5%. The flagged group did slightly *better*
 on both windows, so the flags do not predict worse returns — the table
 stays as transparency only, with no predictive claim, and it changes no
