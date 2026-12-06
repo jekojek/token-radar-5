@@ -1,4 +1,4 @@
-# Token Radar — radar-9
+# Token Radar — radar-10
 
 [![make.fun](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01) [![rank](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/rank.svg)](https://make.fun/bounty/token-radar-01) [![reward](https://make.fun/badge/token-radar-01/jekojek/token-radar-5/reward.svg)](https://make.fun/bounty/token-radar-01)
 
@@ -32,8 +32,20 @@ Node 22 or later, standard library only. No network: the dashboard reads
 `out/data.js`, which `main.ts` writes from the same board. Run it twice and
 the output is byte-identical.
 
-## Model (radar-9)
+## Model (radar-10)
 
+- Radar-10 adds SCREENING EVIDENCE ONLY: the model, the odds and the
+  farm economics are unchanged from radar-9 — same numbers, same board
+  total ($407,569,390), same checksum (dafb27f7). For each of the 128
+  traded anchors, one DEX Screener reference pair (liquidity, 24h
+  volume, txns, pair age, boost status) is baked into
+  `lib/screening.json` (fetched 6 Dec 2026) and shown in the dashboard's
+  Traded anchors section: 64 of the 108 fit comparables pass the screen,
+  31 are flagged, 13 have no DEX data. The screen was backtested and it
+  did NOT predict worse returns (flagged median 7d −9.7% / ~22d −14.3%
+  vs unflagged −11.0% / −17.5%), so the table is transparency only — no
+  predictive claim, no score change. Holder concentration and mint/freeze
+  authority were not available free at build and are recorded as such.
 - Radar-9 is a presentation-only iteration on radar-8: the model, the
   odds and the farm economics are unchanged — same numbers, same board
   total ($407,569,390), same checksum (dafb27f7). What changed is the
@@ -169,9 +181,12 @@ The dashboard states the model in plain language: it is a model, not a promise.
 
 - `main.ts` — entrypoint: reads the snapshot, scores the board, writes
   `board.json`, `data.js`, the dashboard, the screenshots and `dossier.json`.
-- `lib/model.ts` — the radar-9 model (unchanged from radar-8), frozen-split validation, term tests,
+- `lib/model.ts` — the radar-10 model (unchanged from radar-9), frozen-split validation, term tests,
   multi-predictor token odds with band and held-out test, supply analysis,
   pro-rata costed farm plans and board validation (19 gate checks).
+- `lib/screening.json` — the Radar-10 screening evidence: one DEX
+  Screener reference pair per traded anchor + the 7d/~22d backtest,
+  minified to one line, read by `lib/model.ts` at build time.
 - `dashboard/` — the static radar page (index.html, app.css, app.js) plus
   `model.js`, the one copy of the model: imported by main.ts to price the
   board and loaded by the page for the live recompute and the ticket /
@@ -180,6 +195,31 @@ The dashboard states the model in plain language: it is a model, not a promise.
 - `docs/how-it-works.md` — the model, the odds, the coverage and the
   verdicts, with the numbers.
 - `vendor/makefun-board.ts` — the vendored make.fun dossier library.
+
+## Review (2026-12-06, radar-10)
+
+- **Screening evidence** (DEX Screener, fetched 6 Dec 2026; prices from
+  DefiLlama — GeckoTerminal OHLCV returned HTTP 401 for every token that
+  day): 113 of 128 anchors matched to a reference pair, 15 no data, 0
+  currently boosted; 64 of the 108 fit comparables pass, 31 flagged, 13
+  no data. Backtest (snapshot 14 Nov → 21 Nov / 6 Dec): flagged median
+  7d −9.7% / ~22d −14.3% (n=25) vs unflagged −11.0% / −17.5% (n=58) —
+  the flags did NOT predict worse returns, so the table is transparency
+  only. The matcher picks by market-cap proximity, not biggest
+  liquidity: DEX Screener search surfaces multi-billion-dollar fake
+  pools (several Solana "AAVE" pools claiming $0.8–3.3B liquidity).
+- **Verification**: `verify-v10.mjs` 173 CHECKS, 0 failed (154 from v9 +
+  19 new screening checks, including in_fit 108 == fit.n_fit and the
+  backtest medians); determinism 2× byte-identical plus a grader-style
+  bare run byte-identical; browser test with 0 console errors, live
+  checks strip green (198/198 recomputed, checksum dafb27f7 = main.ts,
+  totals $407,569,390), screening table renders 128 rows with the
+  backtest note; 4 screenshots at JPEG q70 (1-board 102,056; 2-detail
+  187,060; 3-filtered 108,038; 4-odds 155,037 bytes — all ≤ 512 KiB);
+  dossier text 65,337 of 65,536 (199 spare, all files whole, no
+  truncation) — the added code was paid for with comment tightening in
+  `dashboard/model.js`. NOT submitted, NOT bundled — that is the
+  parent's job.
 
 ## Review (2026-11-30, radar-9 fixer)
 

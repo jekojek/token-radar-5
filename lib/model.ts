@@ -2,6 +2,14 @@
 // token odds, expected value (implied x forward-2y odds) as the ranking key.
 // Every number is fitted from the snapshot at run time. No network, stdlib only.
 //
+// Radar-10 (this version) adds SCREENING EVIDENCE ONLY — the model, the
+// board numbers and the checksum are unchanged from radar-9 (frozen).
+// For each of the 128 traded anchors, one DEX Screener reference pair
+// (liquidity, 24h volume, txns, pair age, boost status) is baked into
+// lib/screening.json (fetched 6 Dec 2026) and shown in the dashboard's
+// Traded anchors section, with a 7d + ~22d backtest of the screen flags.
+// The backtest says the flags did NOT predict worse returns, so the
+// table is transparency only: no predictive claim, no score change.
 // Radar-9 (this version) changes the PRESENTATION ONLY — the model is
 // unchanged from radar-8 (H3 odds, described below). The dashboard gains
 // a composite cover (formula + evidence + board preview), a full-page
@@ -87,6 +95,7 @@
 //   splits) stays in this file; only the scoring is shared.
 
 // The scoring model, imported from the dashboard's single copy.
+import { readFileSync } from 'node:fs';
 import {
   FARM_POOL_SHARE,
   FARM_DEPOSIT_CAP_USD,
@@ -119,7 +128,78 @@ export {
   FARM_TBILL_RATE,
 };
 
-export const MODEL_VERSION = 'radar-9';
+export const MODEL_VERSION = 'radar-10';
+
+/** Screening evidence for the 128 traded anchors (Radar-10). Baked static
+ * data from lib/screening.json — fetched 6 Dec 2026 from DEX Screener
+ * (reference pairs + boost status) and DefiLlama historical prices
+ * (backtest). It is evidence about the comps curve's raw material only:
+ * it never changes a board number, an odds value or the checksum. */
+export interface ScreeningAnchor {
+  slug: string;
+  sym: string | null;
+  clean: boolean;
+  fit: boolean;
+  chain: string | null;
+  pair: string | null;
+  token: string | null;
+  liq: number | null;
+  vol: number | null;
+  tx5: number | null;
+  tx1: number | null;
+  tx6: number | null;
+  tx24: number | null;
+  age: number | null;
+  boost: boolean;
+  mcap: number;
+  tvl: number;
+  r7: number | null;
+  r22: number | null;
+  match: string;
+  lr: number | null;
+  flags: string[];
+}
+export interface ScreeningGroup {
+  n7: number;
+  med7: number | null;
+  n22: number;
+  med22: number | null;
+}
+export interface ScreeningData {
+  generated_at: string;
+  snapshot_as_of: string;
+  fetched: string;
+  sources: { pairs: string; prices: string };
+  windows: { r7: string; r22: string };
+  flags: { thin: string; vol_txn_flat: string; young: string; boosted: string };
+  thresholds: { p25_liq_mcap: number; p50_vol24: number; p25_txn24: number; young_days: number };
+  holders: string;
+  mint_freeze: string;
+  summary: {
+    anchors: number;
+    with_data: number;
+    no_data: number;
+    flagged: number;
+    boosted: number;
+    fit_total: number;
+    fit_with_data: number;
+    fit_pass: number;
+    fit_flagged: number;
+    fit_no_data: number;
+    with_prices: number;
+  };
+  backtest: {
+    all: ScreeningGroup;
+    flagged: ScreeningGroup;
+    unflagged: ScreeningGroup;
+    fit_all: ScreeningGroup;
+    fit_flagged: ScreeningGroup;
+    fit_unflagged: ScreeningGroup;
+    predicts: boolean;
+  };
+  anchors: ScreeningAnchor[];
+}
+const SCREENING: ScreeningData = JSON.parse(readFileSync(new URL('./screening.json', import.meta.url), 'utf8'));
 
 /** The watchlist floor: the TVL line the snapshot's watchlist sits above. */
 export const WATCHLIST_FLOOR_USD = 50_000_000;
@@ -629,6 +709,7 @@ export interface RadarData {
   top10: { rank: number; name: string; implied_value_usd: number; odds_2y: number }[];
   farm_top: FarmTopRow[];
   gate_checks: { id: string; ok: boolean; detail: string }[];
+  screening: ScreeningData;
 }
 
 export interface GateInfo {
@@ -2931,6 +3012,7 @@ export function buildBoard(snap: Snapshot): { data: RadarData; gate: GateInfo } 
     top10: scored.slice(0, 10).map((r) => ({ rank: r.rank, name: r.name, implied_value_usd: r.implied_value_usd, odds_2y: r.model.odds_2y })),
     farm_top: farmTop,
     gate_checks,
+    screening: SCREENING,
   };
   const gate: GateInfo = {
     model: { ...effModel },

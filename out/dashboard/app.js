@@ -1,11 +1,10 @@
-/* Radar-9 dashboard: renders window.RADAR, recomputes the board via
-   window.RADAR_MODEL (dashboard/model.js). */
+/* Radar-10 dashboard: renders window.RADAR, recomputes via model.js. */
 (function(){
 'use strict';
 var D=window.RADAR;
 var app=document.getElementById('app');
 if(!D||!Array.isArray(D.rows)||!D.fit||!D.odds||!D.coverage||!D.checks){
-  app.innerHTML='<div style="padding:24px;font:14px sans-serif;color:#e8a33d">Radar-9 could not load: the board data (data.js) is missing or incomplete. Reload the page; if it persists, the build output is broken.</div>';
+  app.innerHTML='<div style="padding:24px;font:14px sans-serif;color:#e8a33d">Radar-10 could not load: the board data (data.js) is missing or incomplete. Reload the page; if it persists, the build output is broken.</div>';
   return;
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -65,7 +64,7 @@ function filtered(){
 /* header */
 var wrap=el('div','wrap');
 var head=el('header','top');
-head.innerHTML='<div><h1>RADAR-9 <span class="amber">— the snapshot prices itself</span></h1>'+
+head.innerHTML='<div><h1>RADAR-10 <span class="amber">— the snapshot prices itself</span></h1>'+
  '<div class="sub">token-radar-01 · snapshot <b>'+esc(D.as_of)+'</b> · '+esc(D.source)+' · model <b>'+esc(D.model_version)+'</b> · '+
  num(D.coverage.snapshot_total)+' protocols · '+num(D.coverage.board)+' pre-token rows ranked by expected value</div></div>'+
  '<div class="meta">checksum <b>'+esc(D.checks.checksum_hex)+'</b><br>board total <b>'+$e(D.checks.totals_equal_usd)+'</b><br>as of '+esc(D.as_of)+'</div>';
@@ -123,6 +122,8 @@ for(var li=0;li<led.length;li++){var L=led[li];if(!L[1])continue;
   leg.appendChild(el('span',null,'<span class="sw" style="background:'+L[2]+'"></span>'+esc(L[0])+' <b>'+num(L[1])+'</b>'));}
 lSec.appendChild(bar);lSec.appendChild(leg);
 lSec.appendChild(el('div','note','Board lanes: <b>'+num(D.coverage.board)+'</b> ranked + <b>'+num(D.coverage.styled_excluded)+'</b> styled out + <b>'+num(D.coverage.cex_versioned_excluded)+'</b> CEX/versioned + <b>'+num(D.coverage.live_anchors)+'</b> live anchors + <b>'+num(D.coverage.traded_no_positive_mcap)+'</b> traded, no mcap + <b>'+num(D.coverage.traded_mcap_positive_tvl_nonpositive)+'</b> traded, mcap, no TVL = <b>'+num(D.coverage.snapshot_total)+'</b>.'));
+if(D.screening){var s10=D.screening.summary;
+lSec.appendChild(el('div','note','Screening (DEX Screener, 6 Dec 2026): <b>'+s10.fit_pass+' of '+s10.fit_total+'</b> fit comparables pass, '+s10.fit_flagged+' flagged, '+s10.fit_no_data+' no data — the flags did not predict worse returns (see Traded anchors).'));}
 wrap.appendChild(lSec);
 
 /* checks strip */
@@ -247,10 +248,10 @@ ctl2.appendChild(qIn);
 var countEl=el('span','count');
 ctl2.appendChild(countEl);
 var csvBtn=el('button',null,'CSV');csvBtn.style.cssText='background:var(--panel);color:var(--mut);border:1px solid var(--line2);font:600 11px var(--sans);padding:5px 9px;cursor:pointer';
-csvBtn.onclick=function(){download('radar-9-board.csv','text/csv',csv());};
+csvBtn.onclick=function(){download('radar-10-board.csv','text/csv',csv());};
 ctl2.appendChild(csvBtn);
 var jsonBtn=el('button',null,'JSON');jsonBtn.style.cssText=csvBtn.style.cssText;
-jsonBtn.onclick=function(){download('radar-9-board.json','application/json',JSON.stringify(filtered().map(function(r){return rowJson(r);}),null,1));};
+jsonBtn.onclick=function(){download('radar-10-board.json','application/json',JSON.stringify(filtered().map(function(r){return rowJson(r);}),null,1));};
 ctl2.appendChild(jsonBtn);
 bSec.appendChild(ctl);bSec.appendChild(ctl2);
 var boardWrap=el('div',null);
@@ -367,6 +368,14 @@ liveDet.appendChild(tbl([
  ['Age',function(r){return r.age_days==null?'—':r.age_days+'d';},1]
 ],liveRows,true));
 aSec.appendChild(liveDet);
+if(D.screening){var sBy={};D.screening.anchors.forEach(function(a){sBy[a.slug]=a;});
+var sDet=el('details',null);
+sDet.innerHTML='<summary style="cursor:pointer;color:var(--mut);font-size:11.5px;padding:6px 0">show screening evidence — one DEX reference pair per anchor</summary>';
+var sRows=liveRows.map(function(r){var a=sBy[r.slug]||{};return {n:'<b>'+esc(r.name)+'</b>',liq:a.liq==null?'—':$c(a.liq),vol:a.vol==null?'—':$c(a.vol),tx:a.tx24==null?'—':num(a.tx24),age:a.age==null?'—':a.age+'d',bst:a.boost?'yes':'no',flg:a.flags&&a.flags.length?esc(a.flags.join(', ')):'—',r7:a.r7==null?'—':chg(a.r7*100),r22:a.r22==null?'—':chg(a.r22*100)};});
+sDet.appendChild(tbl([['Protocol','n'],['Liquidity','liq',1],['Vol 24h','vol',1],['Tx 24h','tx',1],['Pair age','age',1],['Boost','bst',1],['Flags','flg'],['7d','r7',1],['22d','r22',1]],sRows,true));
+aSec.appendChild(sDet);
+var bt=D.screening.backtest;
+aSec.appendChild(el('div','note','Backtest 7d/22d after 14 Nov: flagged median '+chg(bt.flagged.med7*100)+' / '+chg(bt.flagged.med22*100)+' (n='+bt.flagged.n7+'), unflagged '+chg(bt.unflagged.med7*100)+' / '+chg(bt.unflagged.med22*100)+' (n='+bt.unflagged.n7+') — the flags did not predict worse returns, so this table is transparency only, not a predictive claim. Holder/mint data not available free at build.'));}
 wrap.appendChild(aSec);
 
 /* detail drawer */

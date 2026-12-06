@@ -1,4 +1,4 @@
-# How Token Radar (radar-9) works
+# How Token Radar (radar-10) works
 
 The radar prices every pre-token protocol in the sealed DefiLlama snapshot
 and ranks them by **expected value**: what the market would pay for the
@@ -31,6 +31,44 @@ R-squared 0.27 on the fitted set (0.20 on all 118 clean comparables),
 residual spread 0.66 dex (about ×4.6). TVL alone explains about a fifth of
 the variation in log market cap — the curve is a central estimate, not a
 prediction, and the dashboard says so.
+
+## Screening evidence for the comparables (radar-10)
+
+The curve is only as honest as the comparables it is fitted on, so
+radar-10 shows the on-chain evidence for every one of the 128 traded
+anchors — one DEX Screener reference pair per anchor (the best match by
+symbol + chain + market-cap proximity to the snapshot cap), with
+liquidity, 24h volume, transaction counts (5m / 1h / 6h / 24h), pair age
+and boost status, fetched 6 Dec 2026 and baked into
+`lib/screening.json`. Of the 108 fit comparables, 64 pass the screen,
+31 carry at least one flag and 13 have no DEX data at all. The flags:
+thin (liquidity/market-cap at or below the batch 25th percentile),
+volume-up-but-transactions-flat (24h transactions at or below the batch
+25th percentile while 24h volume is at or above the median), young pair
+(under 90 days), currently boosted (none of the 128 is). Two things the
+screen does not cover: holder concentration and mint/freeze authority —
+Birdeye's free tier needs an API key, which this build does not use, so
+both are recorded as not available, never invented.
+
+The screen was backtested, and it failed: 7 days after the snapshot
+(14 → 21 Nov 2026) flagged anchors returned a median −9.7% against
+−11.0% for unflagged anchors (n=25 vs 58); to date (~22 days, 14 Nov →
+6 Dec) −14.3% against −17.5%. The flagged group did slightly *better*
+on both windows, so the flags do not predict worse returns — the table
+stays as transparency only, with no predictive claim, and it changes no
+board number, no odds value and no checksum. Two cautions from the
+fetch itself: DEX Screener search surfaces multi-billion-dollar fake
+pools (for example several Solana "AAVE" pools claiming $0.8–3.3B of
+liquidity, against a ~$1.2B real market cap) — the matcher picks by
+market-cap proximity, not by biggest liquidity, precisely to avoid
+them; and the reference pair is one pair per anchor, not aggregate
+liquidity across all pairs, so "thin" means the reference pair is thin
+against the batch, not that the token has no liquidity anywhere. The
+price history first came from GeckoTerminal OHLCV, which returned HTTP
+401 for every token on 6 Dec 2026, so the backtest uses DefiLlama
+historical prices instead. The +30d window ends 14 Dec 2026 and was not
+observable at build time, so the second leg is a partial ~22d return to
+date, labelled as such.
 
 ## Category offsets (shrunk, k=25)
 
